@@ -1,0 +1,3125 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Correlação Headend TX/RX × SGO — COp Rede</title>
+  <style>
+    :root {
+      --bg: #090e1a;
+      --bg-elevated: #111827;
+      --bg-card: #131c2e;
+      --bg-hover: #1b2740;
+      --bg-input: #0d1424;
+      --border: #22304a;
+      --border-strong: #32466b;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.15);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.15);
+      --crit: #ef4444;
+      --crit-soft: rgba(239, 68, 68, 0.16);
+      --tx: #a78bfa;
+      --tx-soft: rgba(167, 139, 250, 0.16);
+      --rx: #38bdf8;
+      --rx-soft: rgba(56, 189, 248, 0.15);
+      --obs: #ec4899;
+      --obs-soft: rgba(236, 72, 153, 0.16);
+      --sgo: #6366f1;
+      --sgo-soft: rgba(99, 102, 241, 0.18);
+
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      --font-mono: "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace;
+    }
+
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --bg-elevated: #ffffff;
+      --bg-card: #ffffff;
+      --bg-hover: #f8fafc;
+      --bg-input: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-dim: #64748b;
+      --shadow: 0 4px 18px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      backdrop-filter: blur(10px);
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #e11d48, #4f46e5);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #fff;
+      font-size: 13px;
+      letter-spacing: -0.5px;
+      box-shadow: 0 4px 14px rgba(225, 29, 72, 0.35);
+      flex-shrink: 0;
+    }
+
+    .brand-title h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 2px;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--ok-soft);
+      color: var(--ok);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .live-pill.loading { background: var(--accent-soft); color: var(--accent); border-color: rgba(56, 189, 248, 0.3); }
+    .live-pill.error   { background: var(--crit-soft);   color: var(--crit);   border-color: rgba(239, 68, 68, 0.35); }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    .topbar-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .control-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 5px 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .control-group select {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .control-group select option { background: var(--bg-elevated); color: var(--text); }
+
+    .countdown {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      min-width: 38px;
+      text-align: center;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .btn-primary { background: #0284c7; border-color: #0284c7; color: #fff; }
+    .btn-primary:hover { background: #0369a1; border-color: #0369a1; }
+    .btn-ghost { background: transparent; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Main Tabs Bar */
+    .tabs-bar {
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .nav-tabs { display: flex; gap: 4px; overflow-x: auto; }
+
+    .nav-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 12px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+
+    .nav-tab:hover { color: var(--text); background: var(--bg-hover); }
+    .nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .tab-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .nav-tab.active .tab-pill { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+    /* Main Layout */
+    .container {
+      max-width: 1700px;
+      margin: 0 auto;
+      padding: 18px 20px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .tab-pane { display: none; flex-direction: column; gap: 16px; }
+    .tab-pane.active { display: flex; }
+
+    .banner-error {
+      display: none;
+      background: var(--crit-soft);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: var(--text);
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .banner-error.visible { display: flex; }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 1320px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 720px)  { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kpi-card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: var(--kpi-color, var(--accent));
+      opacity: 0.95;
+    }
+
+    .kpi-card:hover { transform: translateY(-2px); border-color: var(--kpi-color, var(--accent)); box-shadow: var(--shadow); }
+    .kpi-card.active { border-color: var(--kpi-color, var(--accent)); box-shadow: 0 0 0 1px var(--kpi-color, var(--accent)); }
+
+    .kpi-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.45px;
+      color: var(--text-muted);
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .kpi-value {
+      font-size: 27px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      margin: 6px 0 4px;
+      letter-spacing: -0.5px;
+    }
+
+    .kpi-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* Charts Row */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1.15fr 0.9fr;
+      gap: 14px;
+    }
+
+    .charts-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 1200px) { .charts-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 820px)  { .charts-grid, .charts-grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .card-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .card-subtitle { font-size: 11px; color: var(--text-muted); }
+
+    .seg-toggle {
+      display: inline-flex;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .seg-btn.active { background: var(--bg-hover); color: var(--text); }
+
+    /* Stacked Horizontal Bars */
+    .bar-list { display: flex; flex-direction: column; gap: 9px; }
+
+    .bar-item {
+      cursor: pointer;
+      padding: 5px 7px;
+      border-radius: var(--radius-sm);
+      transition: background 0.15s;
+    }
+
+    .bar-item:hover { background: var(--bg-hover); }
+
+    .bar-item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+      margin-bottom: 5px;
+      gap: 8px;
+    }
+
+    .bar-item-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bar-item-stats { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+
+    .stacked-track {
+      height: 10px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      overflow: hidden;
+      display: flex;
+    }
+
+    .seg-ok   { background: var(--ok); }
+    .seg-warn { background: var(--warn); }
+    .seg-crit { background: var(--crit); }
+    .seg-obs  { background: var(--obs); }
+    .seg-info { background: var(--accent); }
+    .seg-sgo  { background: var(--sgo); }
+
+    .legend-row { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 9px; height: 9px; border-radius: 3px; }
+
+    /* Donut + Power */
+    .health-panel { display: flex; flex-direction: column; gap: 14px; height: 100%; justify-content: space-between; }
+    .donut-wrap { display: flex; align-items: center; gap: 16px; }
+    .donut-svg { width: 116px; height: 116px; flex-shrink: 0; }
+    .donut-legend { display: flex; flex-direction: column; gap: 7px; flex: 1; font-size: 12px; }
+    .donut-legend-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .power-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .power-box { background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; }
+    .power-box-title { font-size: 11px; font-weight: 700; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .power-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; text-align: center; }
+    .pm-label { font-size: 10px; color: var(--text-dim); }
+    .pm-val { font-family: var(--font-mono); font-size: 12px; font-weight: 700; }
+
+    /* Filters Card */
+    .filters-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .quick-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text-muted);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chip:hover { border-color: var(--border-strong); color: var(--text); }
+    .chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .chip.active.crit { background: var(--crit-soft); border-color: var(--crit); color: var(--crit); }
+    .chip.active.warn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+    .chip.active.obs  { background: var(--obs-soft);  border-color: var(--obs);  color: var(--obs);  }
+    .chip.active.ok   { background: var(--ok-soft);   border-color: var(--ok);   color: var(--ok);   }
+    .chip.active.sgo  { background: var(--sgo-soft);  border-color: var(--sgo);  color: #818cf8; }
+
+    .chip-count { font-family: var(--font-mono); font-size: 11px; opacity: 0.88; }
+
+    .filter-inputs {
+      display: grid;
+      grid-template-columns: 2fr repeat(6, 1fr) auto;
+      gap: 8px;
+      align-items: end;
+    }
+
+    .filter-inputs-corr {
+      display: grid;
+      grid-template-columns: 2fr repeat(5, 1fr) auto;
+      gap: 8px;
+      align-items: end;
+    }
+
+    @media (max-width: 1320px) { .filter-inputs, .filter-inputs-corr { grid-template-columns: repeat(4, 1fr); } }
+    @media (max-width: 720px)  { .filter-inputs, .filter-inputs-corr { grid-template-columns: repeat(2, 1fr); } }
+
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+
+    .field input, .field select {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font-size: 12px;
+      outline: none;
+      width: 100%;
+    }
+
+    .field input:focus, .field select:focus { border-color: var(--accent); }
+    .field select option { background: var(--bg-elevated); color: var(--text); }
+
+    /* Custom Multi-Select Dropdown */
+    .ms-wrap { position: relative; width: 100%; }
+    .ms-btn {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font-size: 12px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      height: 33px;
+    }
+    .ms-btn:hover { border-color: var(--border-strong); }
+    .ms-btn.has-selection { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .ms-btn-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .ms-panel {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      min-width: 280px;
+      width: max-content;
+      max-width: 360px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow);
+      z-index: 60;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .ms-wrap.open .ms-panel { display: flex; }
+    .ms-head {
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ms-head input {
+      padding: 6px 8px;
+      font-size: 11.5px;
+    }
+    .ms-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+    }
+    .ms-action-link {
+      background: none;
+      border: none;
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 4px;
+    }
+    .ms-action-link:hover { text-decoration: underline; }
+    .ms-list {
+      max-height: 250px;
+      overflow-y: auto;
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .ms-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      user-select: none;
+    }
+    .ms-item:hover { background: var(--bg-hover); }
+    .ms-item-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .ms-item input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+    .ms-item-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ms-item-cnt { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-dim); flex-shrink: 0; }
+
+    /* Table Card */
+    .table-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .table-toolbar {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .table-wrap { width: 100%; overflow-x: auto; max-height: 66vh; overflow-y: auto; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      text-align: left;
+      padding: 10px 11px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border-strong);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    thead th:hover { color: var(--text); }
+    thead th.num, tbody td.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    tbody tr { border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.1s; }
+    tbody tr:hover { background: var(--bg-hover); }
+    tbody td { padding: 8px 11px; vertical-align: middle; }
+
+    .mono { font-family: var(--font-mono); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .b-ok    { background: var(--ok-soft);   color: var(--ok); }
+    .b-warn  { background: var(--warn-soft); color: var(--warn); }
+    .b-crit  { background: var(--crit-soft); color: var(--crit); }
+    .b-rx    { background: var(--rx-soft);   color: var(--rx); }
+    .b-tx    { background: var(--tx-soft);   color: var(--tx); }
+    .b-sgo   { background: var(--sgo-soft);  color: #818cf8; }
+    .b-obs   { background: var(--obs-soft);  color: var(--obs); max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+    .b-muted { background: var(--bg-input);  color: var(--text-muted); border: 1px solid var(--border); }
+
+    .delta-bad  { color: var(--crit); font-weight: 700; }
+    .delta-warn { color: var(--warn); font-weight: 700; }
+    .delta-ok   { color: var(--text-muted); }
+
+    .truncate { max-width: 240px; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; }
+
+    .pagination {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .page-btns { display: flex; align-items: center; gap: 6px; }
+
+    /* Drawer Modal */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.58);
+      z-index: 80;
+      display: none;
+      justify-content: flex-end;
+    }
+
+    .drawer-backdrop.open { display: flex; }
+
+    .drawer {
+      width: min(680px, 96vw);
+      height: 100%;
+      background: var(--bg-elevated);
+      border-left: 1px solid var(--border-strong);
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: -10px 0 35px rgba(0, 0, 0, 0.45);
+    }
+
+    .drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .detail-item { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; }
+    .detail-item.full { grid-column: span 2; }
+    .detail-k { font-size: 10px; text-transform: uppercase; color: var(--text-dim); font-weight: 700; }
+    .detail-v { font-size: 12.5px; font-weight: 600; margin-top: 2px; word-break: break-word; }
+
+    .mini-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    .mini-table th, .mini-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    .mini-table th { color: var(--text-muted); font-size: 10.5px; text-transform: uppercase; background: var(--bg-input); }
+
+    .loading-bar {
+      height: 3px;
+      width: 100%;
+      background: transparent;
+      overflow: hidden;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 100;
+    }
+
+    .loading-bar.active::after {
+      content: "";
+      display: block;
+      height: 100%;
+      width: 35%;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: slide 1.1s infinite linear;
+    }
+
+    @keyframes slide {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(350%); }
+    }
+
+    .empty-state { text-align: center; padding: 36px 20px; color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <div id="loadingBar" class="loading-bar"></div>
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">NW×SGO</div>
+      <div class="brand-title">
+        <h1>
+          Correlação Headend TX/RX × Incidentes SGO
+          <span id="livePill" class="live-pill loading">
+            <span class="pulse-dot"></span>
+            <span id="liveText">Carregando...</span>
+          </span>
+        </h1>
+        <div class="brand-sub">
+          <span id="headendMeta">Headend: —</span>
+          <span id="sgoMeta">· SGO: —</span>
+          <span id="syncInfo"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="control-group" title="Origem dos dados do painel">
+        <span>Fonte:</span>
+        <select id="dataSourceSelect">
+          <option value="supabase" selected>☁️ Supabase (Online)</option>
+          <option value="local">🏢 Proxy Local (Rede Interna)</option>
+        </select>
+      </div>
+
+      <div class="control-group" title="Regra de correlação do campo NODE">
+        <span>Match Node:</span>
+        <select id="matchModeSelect">
+          <option value="smart" selected>Inteligente (Exato + Prefixo/TX)</option>
+          <option value="exact">Apenas Exato</option>
+        </select>
+      </div>
+
+      <div class="control-group" title="Intervalo de atualização automática">
+        <span>Auto:</span>
+        <select id="autoRefreshSelect">
+          <option value="0">Desligado</option>
+          <option value="60">1 min</option>
+          <option value="120">2 min</option>
+          <option value="300" selected>5 min</option>
+        </select>
+        <span id="countdown" class="countdown">05:00</span>
+      </div>
+
+      <button id="btnRefresh" class="btn btn-primary" title="Atualizar ambas as fontes agora">↻ Atualizar</button>
+      <button id="btnExport" class="btn" title="Exportar visão atual para CSV (Excel)">⬇ Exportar CSV</button>
+      <button id="btnTheme" class="btn btn-ghost" title="Alternar tema Claro / Escuro">☀️ Tema</button>
+    </div>
+  </header>
+
+  <!-- Main View Tabs -->
+  <nav class="tabs-bar">
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-tab="corr" onclick="switchMainTab('corr')">
+        🔗 Correlação Headend × SGO
+        <span class="tab-pill" id="tabBadgeCorr">—</span>
+      </button>
+      <button class="nav-tab" data-tab="headend" onclick="switchMainTab('headend')">
+        📡 Headend TX/RX (Completo)
+        <span class="tab-pill" id="tabBadgeHead">—</span>
+      </button>
+      <button class="nav-tab" data-tab="sgo" onclick="switchMainTab('sgo')">
+        🎫 Incidentes SGO (Completo)
+        <span class="tab-pill" id="tabBadgeSgo">—</span>
+      </button>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding: 6px 0;">
+      <span id="segPubBadge" class="badge b-muted" style="display:none;" title="Registros com #PROBLEMA DE SEGURANÇA PUBLICA# no sumário são ocultados automaticamente"></span>
+      <div style="font-size:11px; color:var(--text-muted);" id="matchHint">
+        Correlaciona <code>SGO.node</code> (ex: <code>CG6A</code>) com <code>Headend.node</code> (ex: <code>CG6A-1</code>, <code>CG6A-2</code>, <code>CG6A1-TX</code>)
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- Error Banner -->
+    <div id="errorBanner" class="banner-error">
+      <div>
+        <strong>⚠️ Aviso de conexão com os endpoints</strong>
+        <div id="errorMessage" style="font-size:12px; color: var(--text-muted); margin-top: 3px;"></div>
+      </div>
+      <button class="btn btn-primary" onclick="fetchAllData()">Tentar novamente</button>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: CORRELAÇÃO HEADEND x SGO                                     -->
+    <!-- =================================================================== -->
+    <section id="pane-corr" class="tab-pane active">
+      <!-- Correlation KPIs -->
+      <div class="kpi-grid">
+        <div class="kpi-card active" style="--kpi-color: var(--sgo);" id="ckpiPaired" onclick="setCorrSubView('sgo_x_head', 'all')">
+          <div class="kpi-label"><span>Tickets SGO Correlacionados</span><span>🔗</span></div>
+          <div class="kpi-value" style="color: #818cf8;" id="cValPaired">—</div>
+          <div class="kpi-meta"><span id="cMetaNodes">— nodes únicos</span><span id="cMetaPorts">— portas HE</span></div>
+        </div>
+
+        <div class="kpi-card" style="--kpi-color: var(--crit);" id="ckpiCrit" onclick="setCorrSubView('sgo_x_head', 'critico')">
+          <div class="kpi-label"><span>SGO + Headend CRÍTICO</span><span>🔴</span></div>
+          <div class="kpi-value" style="color: var(--crit);" id="cValCrit">—</div>
+          <div class="kpi-meta"><span id="cPctCrit">Falha óptica confirmada</span><span>Prioridade Alta</span></div>
+        </div>
+
+        <div class="kpi-card" style="--kpi-color: var(--warn);" id="ckpiWarn" onclick="setCorrSubView('sgo_x_head', 'atencao')">
+          <div class="kpi-label"><span>SGO + Headend ATENÇÃO</span><span>🟠</span></div>
+          <div class="kpi-value" style="color: var(--warn);" id="cValWarn">—</div>
+          <div class="kpi-meta"><span id="cPctWarn">Degradação óptica</span><span>Monitorar</span></div>
+        </div>
+
+        <div class="kpi-card" style="--kpi-color: var(--ok);" id="ckpiOk" onclick="setCorrSubView('sgo_x_head', 'ok')">
+          <div class="kpi-label"><span>SGO + Headend OK</span><span>🟢</span></div>
+          <div class="kpi-value" style="color: var(--ok);" id="cValOk">—</div>
+          <div class="kpi-meta"><span id="cPctOk">Óptico normal no HE</span><span>Causa externa/RF</span></div>
+        </div>
+
+        <div class="kpi-card" style="--kpi-color: var(--obs);" id="ckpiNoSgo" onclick="setCorrSubView('head_sem_sgo', 'all')">
+          <div class="kpi-label"><span>HE CRÍTICO s/ Ticket SGO</span><span>🚨</span></div>
+          <div class="kpi-value" style="color: var(--obs);" id="cValNoSgo">—</div>
+          <div class="kpi-meta"><span id="cMetaNoSgoNodes">— nodes afetados</span><span>Ação Proativa!</span></div>
+        </div>
+
+        <div class="kpi-card" style="--kpi-color: var(--text-dim);" id="ckpiOnlySgo" onclick="switchMainTab('sgo'); setSgoQuick('sem_he');">
+          <div class="kpi-label"><span>SGO sem Match Headend</span><span>🎫</span></div>
+          <div class="kpi-value" id="cValOnlySgo">—</div>
+          <div class="kpi-meta"><span id="cPctOnlySgo">GPON / outras cidades</span><span>Ver na aba SGO</span></div>
+        </div>
+      </div>
+
+      <!-- Correlation Charts -->
+      <div class="charts-grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Correlação SGO × Headend por Cidade</div>
+              <div class="card-subtitle">Clique em uma cidade para filtrar a tabela abaixo</div>
+            </div>
+          </div>
+          <div id="corrCityBars" class="bar-list"></div>
+          <div class="legend-row">
+            <span class="legend-item"><span class="legend-dot seg-crit"></span>SGO + HE Crítico</span>
+            <span class="legend-item"><span class="legend-dot seg-warn"></span>SGO + HE Atenção</span>
+            <span class="legend-item"><span class="legend-dot seg-ok"></span>SGO + HE OK</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Top CMTS com Portas CRÍTICAS (Com SGO vs Sem SGO)</div>
+              <div class="card-subtitle">Identifica CMTS com alarmes ópticos ainda sem incidente SGO</div>
+            </div>
+          </div>
+          <div id="corrCmtsBars" class="bar-list"></div>
+          <div class="legend-row">
+            <span class="legend-item"><span class="legend-dot seg-sgo"></span>Crítico COM Ticket SGO</span>
+            <span class="legend-item"><span class="legend-dot seg-obs"></span>Crítico SEM Ticket SGO (Proativo)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Correlation Sub-View Switcher & Filters -->
+      <div class="filters-card">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+          <div class="seg-toggle">
+            <button class="seg-btn active" id="subBtnSgoHead" onclick="setCorrSubView('sgo_x_head')">🎫 Incidentes SGO × Headend</button>
+            <button class="seg-btn" id="subBtnHeadSemSgo" onclick="setCorrSubView('head_sem_sgo')">🚨 Headend Crítico SEM SGO</button>
+            <button class="seg-btn" id="subBtnByNode" onclick="setCorrSubView('by_node')">🧩 Consolidado por Node</button>
+          </div>
+
+          <div class="quick-chips" id="corrQuickChips">
+            <button class="chip active" data-cquick="all" onclick="setCorrQuick('all')">Todos</button>
+            <button class="chip crit" data-cquick="critico" onclick="setCorrQuick('critico')">🔴 HE Crítico</button>
+            <button class="chip warn" data-cquick="atencao" onclick="setCorrQuick('atencao')">🟠 HE Atenção</button>
+            <button class="chip ok"   data-cquick="ok" onclick="setCorrQuick('ok')">🟢 HE OK</button>
+            <button class="chip crit" data-cquick="offline" onclick="setCorrQuick('offline')">⚡ HE Offline</button>
+            <button class="chip warn" data-cquick="sla_perdido" onclick="setCorrQuick('sla_perdido')">⏰ SLA Perdido</button>
+            <button class="chip sgo"  data-cquick="exact_only" onclick="setCorrQuick('exact_only')">🎯 Match Exato</button>
+          </div>
+        </div>
+
+        <div class="filter-inputs-corr">
+          <div class="field">
+            <label for="cSearch">Busca (Node, ID SGO, CMTS, Cidade, TOA, Grupo, Sumário)</label>
+            <input id="cSearch" type="text" placeholder="Ex: CG6A, INM0000, RJOCPG, PORTO ALEGRE..." />
+          </div>
+          <div class="field">
+            <label for="cCidade">Cidade</label>
+            <select id="cCidade"><option value="">Todas</option></select>
+          </div>
+          <div class="field">
+            <label for="cCmts">CMTS</label>
+            <select id="cCmts"><option value="">Todos</option></select>
+          </div>
+          <div class="field">
+            <label>Grupo (múltiplos)</label>
+            <div class="ms-wrap" id="cGrupoWrap">
+              <button type="button" class="ms-btn" id="cGrupoBtn" onclick="toggleMultiSelect('cGrupoWrap')">
+                <span class="ms-btn-label" id="cGrupoLabel">Todos</span>
+                <span>▾</span>
+              </button>
+              <div class="ms-panel">
+                <div class="ms-head">
+                  <input type="text" id="cGrupoSearch" placeholder="Filtrar grupos..." oninput="renderMultiSelectList('corr')" />
+                  <div class="ms-actions">
+                    <button type="button" class="ms-action-link" onclick="selectAllMulti('corr')">Selecionar todos</button>
+                    <button type="button" class="ms-action-link" onclick="clearMulti('corr')">Limpar seleção</button>
+                  </div>
+                </div>
+                <div class="ms-list" id="cGrupoList"></div>
+              </div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="cStatusSgo">Status SGO</label>
+            <select id="cStatusSgo"><option value="">Todos</option></select>
+          </div>
+          <div class="field">
+            <label for="cHeStatus">Pior Status Headend</label>
+            <select id="cHeStatus">
+              <option value="">Todos</option>
+              <option value="CRITICO">CRITICO</option>
+              <option value="ATENÇÃO">ATENÇÃO</option>
+              <option value="OK">OK</option>
+            </select>
+          </div>
+          <button class="btn" onclick="clearCorrFilters()" style="height:33px;">✕ Limpar</button>
+        </div>
+      </div>
+
+      <!-- Correlation Table -->
+      <div class="table-card">
+        <div class="table-toolbar">
+          <div id="corrTableSummary">Carregando correlação...</div>
+          <div style="font-size:11px; color:var(--text-dim);">💡 Clique em qualquer linha para abrir o comparativo detalhado SGO × Portas RX/TX</div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead id="corrThead"></thead>
+            <tbody id="corrTbody"></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <div id="corrPageInfo">Página 1 de 1</div>
+          <div class="page-btns">
+            <button class="btn" id="cBtnFirst" onclick="goCorrPage(1)">« Primeira</button>
+            <button class="btn" id="cBtnPrev"  onclick="goCorrPage(state.corrPage - 1)">‹ Anterior</button>
+            <button class="btn" id="cBtnNext"  onclick="goCorrPage(state.corrPage + 1)">Próxima ›</button>
+            <button class="btn" id="cBtnLast"  onclick="goCorrPage(state.corrTotalPages)">Última »</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: HEADEND TX/RX COMPLETO (ENRIQUECIDO COM SGO)                 -->
+    <!-- =================================================================== -->
+    <section id="pane-headend" class="tab-pane">
+      <div class="kpi-grid">
+        <div class="kpi-card" style="--kpi-color: var(--accent);" onclick="applyHeadQuick('all')" id="kpiAll">
+          <div class="kpi-label"><span>Total de Portas</span><span>📡</span></div>
+          <div class="kpi-value" id="valTotal">—</div>
+          <div class="kpi-meta"><span id="metaRxTx">RX: — | TX: —</span><span id="metaCmts">— CMTS</span></div>
+        </div>
+        <div class="kpi-card" style="--kpi-color: var(--crit);" onclick="applyHeadQuick('critico')" id="kpiCrit">
+          <div class="kpi-label"><span>Receptores CRÍTICO</span><span>🔴</span></div>
+          <div class="kpi-value" style="color: var(--crit);" id="valCrit">—</div>
+          <div class="kpi-meta"><span id="pctCrit">—%</span><span>Clique p/ filtrar</span></div>
+        </div>
+        <div class="kpi-card" style="--kpi-color: var(--warn);" onclick="applyHeadQuick('atencao')" id="kpiWarn">
+          <div class="kpi-label"><span>Receptores ATENÇÃO</span><span>🟠</span></div>
+          <div class="kpi-value" style="color: var(--warn);" id="valWarn">—</div>
+          <div class="kpi-meta"><span id="pctWarn">—%</span><span>Clique p/ filtrar</span></div>
+        </div>
+        <div class="kpi-card" style="--kpi-color: var(--ok);" onclick="applyHeadQuick('ok')" id="kpiOk">
+          <div class="kpi-label"><span>Receptores OK</span><span>🟢</span></div>
+          <div class="kpi-value" style="color: var(--ok);" id="valOk">—</div>
+          <div class="kpi-meta"><span id="pctOk">—%</span><span>Saudáveis</span></div>
+        </div>
+        <div class="kpi-card" style="--kpi-color: #f97316;" onclick="applyHeadQuick('offline')" id="kpiOff">
+          <div class="kpi-label"><span>Offline / Pot. Anômala</span><span>⚡</span></div>
+          <div class="kpi-value" id="valOff">—</div>
+          <div class="kpi-meta"><span id="metaPotAnom">Alta: — | Baixa: —</span><span id="pctOff">—%</span></div>
+        </div>
+        <div class="kpi-card" style="--kpi-color: var(--obs);" onclick="applyHeadQuick('obs')" id="kpiObs">
+          <div class="kpi-label"><span>Sem Coleta / OBS</span><span>⏱️</span></div>
+          <div class="kpi-value" style="color: var(--obs);" id="valObs">—</div>
+          <div class="kpi-meta"><span id="pctObs">—%</span><span>Sem PO há 4d</span></div>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Saúde por Regional / Localidade</div>
+              <div class="card-subtitle">Clique em uma barra para filtrar</div>
+            </div>
+            <div class="seg-toggle">
+              <button class="seg-btn active" id="btnGroupCluster" onclick="setGeoMode('cluster')">Cluster</button>
+              <button class="seg-btn" id="btnGroupCidade" onclick="setGeoMode('cidade')">Cidade</button>
+            </div>
+          </div>
+          <div id="geoBars" class="bar-list"></div>
+          <div class="legend-row">
+            <span class="legend-item"><span class="legend-dot seg-ok"></span>OK</span>
+            <span class="legend-item"><span class="legend-dot seg-warn"></span>Atenção</span>
+            <span class="legend-item"><span class="legend-dot seg-crit"></span>Crítico</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Top CMTS com Mais Alertas</div>
+              <div class="card-subtitle">Clique para isolar o CMTS</div>
+            </div>
+            <div class="seg-toggle">
+              <button class="seg-btn active" id="btnCmtsCrit" onclick="setCmtsMode('crit')">Críticos</button>
+              <button class="seg-btn" id="btnCmtsAll" onclick="setCmtsMode('all')">Crít+Aten</button>
+              <button class="seg-btn" id="btnCmtsObs" onclick="setCmtsMode('obs')">Sem Coleta</button>
+            </div>
+          </div>
+          <div id="cmtsBars" class="bar-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Resumo Óptico (dBm) & Saúde</div>
+              <div class="card-subtitle">Distribuição no recorte atual</div>
+            </div>
+          </div>
+          <div class="health-panel">
+            <div class="donut-wrap">
+              <svg id="donutSvg" class="donut-svg" viewBox="0 0 120 120"></svg>
+              <div id="donutLegend" class="donut-legend"></div>
+            </div>
+            <div class="power-boxes">
+              <div class="power-box">
+                <div class="power-box-title"><span style="color:var(--rx);">📥 RX (dBm)</span><span class="mono" id="rxCount">0</span></div>
+                <div class="power-metrics">
+                  <div><div class="pm-label">Mín</div><div class="pm-val" id="rxMin">—</div></div>
+                  <div><div class="pm-label">Média</div><div class="pm-val" id="rxAvg">—</div></div>
+                  <div><div class="pm-label">Máx</div><div class="pm-val" id="rxMax">—</div></div>
+                </div>
+              </div>
+              <div class="power-box">
+                <div class="power-box-title"><span style="color:var(--tx);">📡 TX (dBm)</span><span class="mono" id="txCount">0</span></div>
+                <div class="power-metrics">
+                  <div><div class="pm-label">Mín</div><div class="pm-val" id="txMin">—</div></div>
+                  <div><div class="pm-label">Média</div><div class="pm-val" id="txAvg">—</div></div>
+                  <div><div class="pm-label">Máx</div><div class="pm-val" id="txMax">—</div></div>
+                </div>
+              </div>
+            </div>
+            <div id="deltaDist" style="display:flex; flex-direction:column; gap:6px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="filters-card">
+        <div class="quick-chips" id="headQuickChips">
+          <button class="chip active" data-quick="all" onclick="applyHeadQuick('all')">Todos <span class="chip-count" id="qcAll"></span></button>
+          <button class="chip crit" data-quick="critico" onclick="applyHeadQuick('critico')">🔴 Críticos <span class="chip-count" id="qcCrit"></span></button>
+          <button class="chip warn" data-quick="atencao" onclick="applyHeadQuick('atencao')">🟠 Atenção <span class="chip-count" id="qcWarn"></span></button>
+          <button class="chip crit" data-quick="offline" onclick="applyHeadQuick('offline')">⚡ Offline <span class="chip-count" id="qcOff"></span></button>
+          <button class="chip sgo"  data-quick="com_sgo" onclick="applyHeadQuick('com_sgo')">🎫 Com Ticket SGO <span class="chip-count" id="qcComSgo"></span></button>
+          <button class="chip obs"  data-quick="crit_sem_sgo" onclick="applyHeadQuick('crit_sem_sgo')">🚨 Crítico s/ SGO <span class="chip-count" id="qcCritSemSgo"></span></button>
+          <button class="chip obs"  data-quick="obs" onclick="applyHeadQuick('obs')">⏱️ Sem Coleta <span class="chip-count" id="qcObs"></span></button>
+          <button class="chip warn" data-quick="desvio3" onclick="applyHeadQuick('desvio3')">⚠️ |Δ| ≥ 3 dB <span class="chip-count" id="qcDelta"></span></button>
+          <button class="chip" data-quick="rx" onclick="applyHeadQuick('rx')">📥 RX</button>
+          <button class="chip" data-quick="tx" onclick="applyHeadQuick('tx')">📡 TX</button>
+        </div>
+
+        <div class="filter-inputs">
+          <div class="field">
+            <label for="fSearch">Busca rápida (Node, CMTS, Porta, Cidade, ID SGO, OBS)</label>
+            <input id="fSearch" type="text" placeholder="Ex: CG6A, RJOCPG, 10:2, INM0000..." />
+          </div>
+          <div class="field"><label for="fCluster">Cluster</label><select id="fCluster"><option value="">Todos</option></select></div>
+          <div class="field"><label for="fCidade">Cidade</label><select id="fCidade"><option value="">Todas</option></select></div>
+          <div class="field"><label for="fCmts">CMTS</label><select id="fCmts"><option value="">Todos</option></select></div>
+          <div class="field"><label for="fTipo">Tipo</label><select id="fTipo"><option value="">Todos</option><option value="RX">RX</option><option value="TX">TX</option></select></div>
+          <div class="field"><label for="fReceptor">Status Receptor</label><select id="fReceptor"><option value="">Todos</option><option value="CRITICO">CRITICO</option><option value="ATENÇÃO">ATENÇÃO</option><option value="OK">OK</option></select></div>
+          <div class="field"><label for="fStPot">Status Potência</label><select id="fStPot"><option value="">Todos</option><option value="online">online</option><option value="offline">offline</option><option value="alta">alta</option><option value="baixa">baixa</option></select></div>
+          <button class="btn" onclick="clearHeadFilters()" style="height:33px;">✕ Limpar</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-toolbar">
+          <div>Exibindo <strong id="tableRange">0–0</strong> de <strong id="tableFiltered">0</strong> registros <span id="tableTotalNote"></span></div>
+          <label style="display:flex; align-items:center; gap:6px;">
+            Linhas/página:
+            <select id="pageSizeSelect" style="background:var(--bg-input); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 8px; font-size:12px;">
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
+              <option value="250">250</option>
+              <option value="500">500</option>
+            </select>
+          </label>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-hsort="STATUS_RECEPTORES">Receptor <span class="sort-ind"></span></th>
+                <th data-hsort="_sgoCount">Ticket SGO <span class="sort-ind"></span></th>
+                <th data-hsort="cluster">Cluster <span class="sort-ind"></span></th>
+                <th data-hsort="cidade">Cidade <span class="sort-ind"></span></th>
+                <th data-hsort="cmts">CMTS <span class="sort-ind"></span></th>
+                <th data-hsort="node">Node <span class="sort-ind"></span></th>
+                <th data-hsort="porta">Porta <span class="sort-ind"></span></th>
+                <th data-hsort="tipo">Tipo <span class="sort-ind"></span></th>
+                <th class="num" data-hsort="potencia">Potência <span class="sort-ind"></span></th>
+                <th class="num" data-hsort="media_potencia">Média <span class="sort-ind"></span></th>
+                <th class="num" data-hsort="_delta">Δ dB <span class="sort-ind"></span></th>
+                <th data-hsort="status">Status <span class="sort-ind"></span></th>
+                <th data-hsort="status_potencia">St. Pot. <span class="sort-ind"></span></th>
+                <th data-hsort="OBS">OBS <span class="sort-ind"></span></th>
+              </tr>
+            </thead>
+            <tbody id="headTbody"></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <div id="pageInfo">Página 1 de 1</div>
+          <div class="page-btns">
+            <button class="btn" id="btnFirst" onclick="goHeadPage(1)">« Primeira</button>
+            <button class="btn" id="btnPrev"  onclick="goHeadPage(state.headPage - 1)">‹ Anterior</button>
+            <button class="btn" id="btnNext"  onclick="goHeadPage(state.headPage + 1)">Próxima ›</button>
+            <button class="btn" id="btnLast"  onclick="goHeadPage(state.headTotalPages)">Última »</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: INCIDENTES SGO COMPLETO (ENRIQUECIDO COM HEADEND)            -->
+    <!-- =================================================================== -->
+    <section id="pane-sgo" class="tab-pane">
+      <div class="filters-card">
+        <div class="quick-chips" id="sgoQuickChips">
+          <button class="chip active" data-squick="all" onclick="setSgoQuick('all')">Todos SGO <span class="chip-count" id="sqAll"></span></button>
+          <button class="chip sgo"  data-squick="com_he" onclick="setSgoQuick('com_he')">🔗 Com Headend <span class="chip-count" id="sqComHe"></span></button>
+          <button class="chip crit" data-squick="he_crit" onclick="setSgoQuick('he_crit')">🔴 Headend Crítico <span class="chip-count" id="sqHeCrit"></span></button>
+          <button class="chip warn" data-squick="he_warn" onclick="setSgoQuick('he_warn')">🟠 Headend Atenção <span class="chip-count" id="sqHeWarn"></span></button>
+          <button class="chip ok"   data-squick="he_ok" onclick="setSgoQuick('he_ok')">🟢 Headend OK <span class="chip-count" id="sqHeOk"></span></button>
+          <button class="chip"      data-squick="sem_he" onclick="setSgoQuick('sem_he')">⚪ Sem Match Headend <span class="chip-count" id="sqSemHe"></span></button>
+          <button class="chip crit" data-squick="sla_perdido" onclick="setSgoQuick('sla_perdido')">⏰ SLA Perdido</button>
+        </div>
+        <div class="filter-inputs-corr">
+          <div class="field">
+            <label for="sSearch">Busca SGO (ID, Node, Cidade, TOA, Grupo, Sumário)</label>
+            <input id="sSearch" type="text" placeholder="Ex: INM0000, CG6A, GPON, MDU..." />
+          </div>
+          <div class="field"><label for="sCidade">Cidade</label><select id="sCidade"><option value="">Todas</option></select></div>
+          <div class="field"><label for="sTopologia">Topologia</label><select id="sTopologia"><option value="">Todas</option></select></div>
+          <div class="field">
+            <label>Grupo (múltiplos)</label>
+            <div class="ms-wrap" id="sGrupoWrap">
+              <button type="button" class="ms-btn" id="sGrupoBtn" onclick="toggleMultiSelect('sGrupoWrap')">
+                <span class="ms-btn-label" id="sGrupoLabel">Todos</span>
+                <span>▾</span>
+              </button>
+              <div class="ms-panel">
+                <div class="ms-head">
+                  <input type="text" id="sGrupoSearch" placeholder="Filtrar grupos..." oninput="renderMultiSelectList('sgo')" />
+                  <div class="ms-actions">
+                    <button type="button" class="ms-action-link" onclick="selectAllMulti('sgo')">Selecionar todos</button>
+                    <button type="button" class="ms-action-link" onclick="clearMulti('sgo')">Limpar seleção</button>
+                  </div>
+                </div>
+                <div class="ms-list" id="sGrupoList"></div>
+              </div>
+            </div>
+          </div>
+          <div class="field"><label for="sStatus">Status SGO</label><select id="sStatus"><option value="">Todos</option></select></div>
+          <div class="field"><label for="sSla">SLA</label><select id="sSla"><option value="">Todos</option></select></div>
+          <button class="btn" onclick="clearSgoFilters()" style="height:33px;">✕ Limpar</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-toolbar">
+          <div id="sgoTableSummary">Carregando incidentes SGO...</div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID SGO</th>
+                <th>Headend TX/RX</th>
+                <th>Status SGO</th>
+                <th>SLA</th>
+                <th>Tempo Aberto</th>
+                <th>Cidade</th>
+                <th>Topologia</th>
+                <th>Node(s) SGO</th>
+                <th>TOA</th>
+                <th>CR / 1h</th>
+                <th>Grupo</th>
+                <th>Sumário</th>
+              </tr>
+            </thead>
+            <tbody id="sgoTbody"></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <div id="sgoPageInfo">Página 1 de 1</div>
+          <div class="page-btns">
+            <button class="btn" id="sBtnFirst" onclick="goSgoPage(1)">« Primeira</button>
+            <button class="btn" id="sBtnPrev"  onclick="goSgoPage(state.sgoPage - 1)">‹ Anterior</button>
+            <button class="btn" id="sBtnNext"  onclick="goSgoPage(state.sgoPage + 1)">Próxima ›</button>
+            <button class="btn" id="sBtnLast"  onclick="goSgoPage(state.sgoTotalPages)">Última »</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Unified Comparison & Detail Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop" onclick="if(event.target===this) closeDrawer()">
+    <aside class="drawer">
+      <div class="drawer-header">
+        <div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <h2 id="drawerTitle" class="mono" style="font-size:17px;">—</h2>
+            <span id="drawerBadges"></span>
+          </div>
+          <div id="drawerSub" style="font-size:12px; color:var(--text-muted); margin-top:4px;">—</div>
+        </div>
+        <button class="btn" onclick="closeDrawer()">✕ Fechar</button>
+      </div>
+      <div id="drawerContent" style="display:flex; flex-direction:column; gap:14px;"></div>
+    </aside>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://xtobkeseyhslxbcphdmf.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qE6faXqcgEMYXQPuTWUBDA_bpKpZ49u';
+
+    const IS_LOCAL_SERVER = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    const HEADEND_LOCAL_URL = '/api/headend_tx_rx.json';
+    const SGO_LOCAL_URL     = '/api/sgo_dashboard.json';
+
+    const state = {
+      activeTab: 'corr',
+      dataSource: 'supabase',
+      matchMode: 'smart',
+
+      headRaw: [],
+      sgoRaw: [],
+      sgoExcludedSegPub: [],
+
+      // Correlation datasets
+      corrSgoPaired: [],       // SGO tickets matched to >=1 Headend port
+      corrHeadSemSgo: [],      // Headend CRITICO/offline/alta/baixa with 0 SGO tickets
+      corrByNode: [],          // Grouped by normalized base node
+
+      // Active Correlation view state
+      corrSubView: 'sgo_x_head',
+      corrQuick: 'all',
+      corrSelectedGrupos: new Set(),
+      corrGrupoOptions: [],
+      corrFiltered: [],
+      corrPage: 1,
+      corrTotalPages: 1,
+      corrSortKey: '_priority',
+      corrSortDir: 'desc',
+
+      // Headend tab state
+      headFiltered: [],
+      headQuick: 'all',
+      headPage: 1,
+      headPageSize: 100,
+      headTotalPages: 1,
+      headSortKey: '_severity',
+      headSortDir: 'desc',
+      geoMode: 'cluster',
+      cmtsMode: 'crit',
+
+      // SGO tab state
+      sgoSelectedGrupos: new Set(),
+      sgoGrupoOptions: [],
+      sgoFiltered: [],
+      sgoQuick: 'all',
+      sgoPage: 1,
+      sgoTotalPages: 1,
+
+      autoRefreshSec: 300,
+      countdown: 300,
+      timerId: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const fmtNum = (n) => (typeof n === 'number' && !isNaN(n)) ? n.toLocaleString('pt-BR') : '—';
+    const fmtDb  = (n) => (typeof n === 'number' && !isNaN(n)) ? n.toFixed(2) : '—';
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function badgeReceptor(val) {
+      if (val === 'CRITICO') return `<span class="badge b-crit">CRÍTICO</span>`;
+      if (val === 'ATENÇÃO') return `<span class="badge b-warn">ATENÇÃO</span>`;
+      if (val === 'OK')      return `<span class="badge b-ok">OK</span>`;
+      return `<span class="badge b-muted">${escapeHtml(val || '—')}</span>`;
+    }
+
+    function badgeStatus(val) {
+      if (val === 'online')  return `<span class="badge b-ok">online</span>`;
+      if (val === 'offline') return `<span class="badge b-crit">offline</span>`;
+      if (val === 'alta')    return `<span class="badge b-warn">▲ alta</span>`;
+      if (val === 'baixa')   return `<span class="badge b-crit">▼ baixa</span>`;
+      return `<span class="badge b-muted">${escapeHtml(val || '—')}</span>`;
+    }
+
+    function badgeSla(sla, label) {
+      const s = String(sla || '').toUpperCase();
+      if (s.includes('PERDIDO')) return `<span class="badge b-crit">${escapeHtml(label || sla)}</span>`;
+      if (s.includes('ALERTA') || s.includes('RISCO')) return `<span class="badge b-warn">${escapeHtml(label || sla)}</span>`;
+      if (s.includes('PRAZO')) return `<span class="badge b-ok">${escapeHtml(label || sla)}</span>`;
+      return `<span class="badge b-muted">${escapeHtml(label || sla || '—')}</span>`;
+    }
+
+    function statusRank(st) {
+      if (st === 'CRITICO') return 3;
+      if (st === 'ATENÇÃO') return 2;
+      if (st === 'OK') return 1;
+      return 0;
+    }
+
+    // =========================================================================
+    // NODE NORMALIZATION & CORRELATION ENGINE
+    // =========================================================================
+    function extractSgoNodeTokens(rawNode) {
+      if (!rawNode) return [];
+      const parts = String(rawNode).toUpperCase().split(/[,;/\s]+/);
+      const out = [];
+      const seen = new Set();
+      for (let p of parts) {
+        p = p.trim();
+        if (p.length >= 3 && !seen.has(p)) {
+          seen.add(p);
+          out.push(p);
+        }
+      }
+      return out;
+    }
+
+    function extractHeadendKeys(rawNode, tipo, rxBaseSet) {
+      const exact = String(rawNode || '').trim().toUpperCase();
+      const exactKeys = exact.length >= 3 ? [exact] : [];
+      const baseKeys = new Set(exactKeys);
+
+      if (exact.length >= 3) {
+        const underParts = exact.split('_');
+        for (const up of underParts) {
+          if (!up || up === 'TX' || up.length < 3) continue;
+          baseKeys.add(up);
+          const dashBase = up.split('-')[0];
+          if (dashBase.length >= 3) {
+            baseKeys.add(dashBase);
+            // Ex: CG6A1-TX ou CG6U1_TX -> se CG6A existe como base RX, associa o TX ao mesmo node!
+            if (tipo === 'TX' && rxBaseSet && dashBase.length >= 4 && /[0-9]$/.test(dashBase)) {
+              const trimmed = dashBase.slice(0, -1);
+              if (rxBaseSet.has(trimmed)) baseKeys.add(trimmed);
+            }
+          }
+        }
+      }
+      return { exactKeys, baseKeys: [...baseKeys] };
+    }
+
+    function computeCorrelation() {
+      const smart = (state.matchMode === 'smart');
+
+      // Step 1: Collect RX base keys first so TX ports like CG6A1-TX safely attach to CG6A
+      const rxBaseSet = new Set();
+      for (const h of state.headRaw) {
+        if (h.tipo === 'RX' && h.node) {
+          const up = String(h.node).trim().toUpperCase();
+          for (const part of up.split('_')) {
+            const b = part.split('-')[0];
+            if (b.length >= 3) rxBaseSet.add(b);
+          }
+        }
+      }
+
+      // Step 2: Build Headend Lookup Indices
+      const headExactMap = new Map();
+      const headBaseMap  = new Map();
+
+      for (const h of state.headRaw) {
+        h._sgoTickets = [];
+        h._sgoCount = 0;
+        h._sgoIds = '';
+        h._isSegPub = false;
+        const { exactKeys, baseKeys } = extractHeadendKeys(h.node, h.tipo, rxBaseSet);
+        h._baseNode = baseKeys.find(k => !k.includes('-') && !k.includes('_')) || exactKeys[0] || h.node;
+
+        for (const k of exactKeys) {
+          if (!headExactMap.has(k)) headExactMap.set(k, []);
+          headExactMap.get(k).push(h);
+        }
+        for (const k of baseKeys) {
+          if (!headBaseMap.has(k)) headBaseMap.set(k, []);
+          headBaseMap.get(k).push(h);
+        }
+      }
+
+      // Step 2.5: Mark Headend ports linked to excluded "Segurança Pública" tickets so they don't appear as "Sem SGO"
+      for (const s of state.sgoExcludedSegPub) {
+        const tokens = extractSgoNodeTokens(s.node);
+        for (const t of tokens) {
+          if (headExactMap.has(t)) headExactMap.get(t).forEach(h => { h._isSegPub = true; });
+          if (smart) {
+            if (headBaseMap.has(t)) headBaseMap.get(t).forEach(h => { h._isSegPub = true; });
+            const tb = t.split('-')[0];
+            if (tb.length >= 3 && tb !== t && headBaseMap.has(tb)) headBaseMap.get(tb).forEach(h => { h._isSegPub = true; });
+          }
+        }
+      }
+
+      // Step 3: Correlate each SGO Ticket -> Headend Ports
+      const pairedSgoList = [];
+      const nodeGroupMap = new Map(); // baseNode -> { node, sgoTickets: Set, headPorts: Set, matchType }
+
+      for (const s of state.sgoRaw) {
+        const tokens = extractSgoNodeTokens(s.node);
+        const matchedPortsMap = new Map(); // id -> headend obj
+        const matchedTokens = new Set();
+        let hasExact = false;
+
+        for (const t of tokens) {
+          if (headExactMap.has(t)) {
+            hasExact = true;
+            matchedTokens.add(t);
+            for (const h of headExactMap.get(t)) matchedPortsMap.set(h.id, h);
+          }
+          if (smart) {
+            if (headBaseMap.has(t)) {
+              matchedTokens.add(t);
+              for (const h of headBaseMap.get(t)) matchedPortsMap.set(h.id, h);
+            }
+            const tb = t.split('-')[0];
+            if (tb.length >= 3 && tb !== t && headBaseMap.has(tb)) {
+              matchedTokens.add(tb);
+              for (const h of headBaseMap.get(tb)) matchedPortsMap.set(h.id, h);
+            }
+          }
+        }
+
+        const ports = [...matchedPortsMap.values()];
+        s._headPorts = ports;
+        s._headCount = ports.length;
+        s._matchType = ports.length ? (hasExact ? 'EXATO' : 'BASE') : 'SEM_MATCH';
+
+        if (ports.length > 0) {
+          let worstStatus = 'OK';
+          let offlineCount = 0, critCount = 0, warnCount = 0, okCount = 0, rxCount = 0, txCount = 0, obsCount = 0;
+          let minRxPot = Infinity;
+          let maxAbsDelta = 0;
+          let worstDelta = null;
+          const cmtsSet = new Set();
+          const headNodesSet = new Set();
+
+          for (const h of ports) {
+            h._sgoTickets.push(s);
+            if (h.cmts) cmtsSet.add(h.cmts);
+            if (h.node) headNodesSet.add(h.node);
+            if (h.tipo === 'RX') {
+              rxCount++;
+              if (h.potencia !== null && h.potencia < minRxPot) minRxPot = h.potencia;
+            } else if (h.tipo === 'TX') txCount++;
+
+            if (h.status === 'offline') offlineCount++;
+            if (h.OBS) obsCount++;
+            if (h.STATUS_RECEPTORES === 'CRITICO') critCount++;
+            else if (h.STATUS_RECEPTORES === 'ATENÇÃO') warnCount++;
+            else okCount++;
+
+            if (statusRank(h.STATUS_RECEPTORES) > statusRank(worstStatus)) {
+              worstStatus = h.STATUS_RECEPTORES;
+            }
+            if (h._absDelta >= maxAbsDelta && h._delta !== null) {
+              maxAbsDelta = h._absDelta;
+              worstDelta = h._delta;
+            }
+          }
+
+          s._heWorstStatus = worstStatus;
+          s._heOfflineCount = offlineCount;
+          s._heCritCount = critCount;
+          s._heWarnCount = warnCount;
+          s._heOkCount = okCount;
+          s._heRxCount = rxCount;
+          s._heTxCount = txCount;
+          s._heObsCount = obsCount;
+          s._heMinRxPot = (minRxPot === Infinity) ? null : minRxPot;
+          s._heWorstDelta = worstDelta;
+          s._heMaxAbsDelta = maxAbsDelta;
+          s._heCmts = [...cmtsSet].join(', ');
+          s._heNodes = [...headNodesSet].join(', ');
+          s._matchedTokens = [...matchedTokens];
+          s._priority = statusRank(worstStatus) * 100 + offlineCount * 30 + (String(s.sla).toUpperCase().includes('PERDIDO') ? 25 : 0) + Math.min(20, maxAbsDelta);
+
+          pairedSgoList.push(s);
+
+          // Group by matched base node
+          for (const tk of matchedTokens) {
+            if (!nodeGroupMap.has(tk)) {
+              nodeGroupMap.set(tk, {
+                node: tk,
+                cidade: s.cidade || (ports[0] ? ports[0].cidade : ''),
+                cluster: ports[0] ? ports[0].cluster : '',
+                sgoMap: new Map(),
+                headMap: new Map(),
+                hasExact: false
+              });
+            }
+            const g = nodeGroupMap.get(tk);
+            g.sgoMap.set(s.id, s);
+            if (hasExact) g.hasExact = true;
+            for (const h of ports) g.headMap.set(h.id, h);
+          }
+        } else {
+          s._heWorstStatus = null;
+          s._priority = 0;
+        }
+      }
+
+      // Finalize Headend SGO metadata + collect Headend Critical WITHOUT SGO
+      const headSemSgo = [];
+      for (const h of state.headRaw) {
+        h._sgoCount = h._sgoTickets.length;
+        h._sgoIds = h._sgoTickets.map(t => t.id).join(', ');
+        h._searchFull = (h._search + ' ' + h._sgoIds.toLowerCase());
+
+        const isProblem = (h.STATUS_RECEPTORES === 'CRITICO' || h.status === 'offline' || h.status_potencia === 'alta' || h.status_potencia === 'baixa');
+        if (isProblem && h._sgoCount === 0 && !h._isSegPub) {
+          h._priority = (h.STATUS_RECEPTORES === 'CRITICO' ? 100 : 50) + (h.status === 'offline' ? 40 : 0) + Math.min(30, h._absDelta);
+          headSemSgo.push(h);
+        }
+      }
+
+      // Finalize Grouped-by-Node records
+      const byNodeList = [];
+      for (const g of nodeGroupMap.values()) {
+        const sgoArr = [...g.sgoMap.values()];
+        const headArr = [...g.headMap.values()];
+        let worst = 'OK', crit = 0, warn = 0, ok = 0, off = 0, rx = 0, tx = 0, minPot = Infinity, maxAbsD = 0, worstD = null;
+        const cmtsSet = new Set();
+        for (const h of headArr) {
+          if (h.cmts) cmtsSet.add(h.cmts);
+          if (h.tipo === 'RX') { rx++; if (h.potencia !== null && h.potencia < minPot) minPot = h.potencia; }
+          else tx++;
+          if (h.status === 'offline') off++;
+          if (h.STATUS_RECEPTORES === 'CRITICO') crit++;
+          else if (h.STATUS_RECEPTORES === 'ATENÇÃO') warn++;
+          else ok++;
+          if (statusRank(h.STATUS_RECEPTORES) > statusRank(worst)) worst = h.STATUS_RECEPTORES;
+          if (h._absDelta >= maxAbsD && h._delta !== null) { maxAbsD = h._absDelta; worstD = h._delta; }
+        }
+        byNodeList.push({
+          node: g.node,
+          cidade: g.cidade,
+          cluster: g.cluster,
+          cmts: [...cmtsSet].join(', '),
+          matchType: g.hasExact ? 'EXATO' : 'BASE',
+          sgoTickets: sgoArr,
+          sgoCount: sgoArr.length,
+          sgoIds: sgoArr.map(t => t.id).join(', '),
+          sgoStatuses: [...new Set(sgoArr.map(t => t.status_sgo))].join(', '),
+          headPorts: headArr,
+          headCount: headArr.length,
+          rxCount: rx, txCount: tx,
+          critCount: crit, warnCount: warn, okCount: ok, offlineCount: off,
+          worstStatus: worst,
+          minRxPot: (minPot === Infinity) ? null : minPot,
+          worstDelta: worstD,
+          _priority: statusRank(worst) * 100 + off * 30 + sgoArr.length * 10,
+          _search: [g.node, g.cidade, g.cluster, ...cmtsSet, ...sgoArr.map(t => t.id + ' ' + t.grupo + ' ' + t.sumario)].join(' ').toLowerCase()
+        });
+      }
+
+      state.corrSgoPaired = pairedSgoList;
+      state.corrHeadSemSgo = headSemSgo;
+      state.corrByNode = byNodeList;
+
+      updateAllKpisAndDropdowns();
+      applyCorrFilters();
+      applyHeadFilters();
+      applySgoFilters();
+    }
+
+    // =========================================================================
+    // DATA FETCHING
+    // =========================================================================
+    function enrichHeadend(arr) {
+      return arr.map((item) => {
+        const pot = typeof item.potencia === 'number' ? item.potencia : parseFloat(item.potencia);
+        const med = typeof item.media_potencia === 'number' ? item.media_potencia : parseFloat(item.media_potencia);
+        const delta = (!isNaN(pot) && !isNaN(med)) ? Number((pot - med).toFixed(2)) : null;
+        const rawObs = (item.OBS !== undefined && item.OBS !== null) ? item.OBS : item.obs;
+        const obsStr = rawObs ? String(rawObs).trim() : '';
+        const stRec = item.STATUS_RECEPTORES || item.status_receptores || '';
+        const rowId = item.chave_porta || item.id;
+        const obj = {
+          ...item,
+          id: rowId,
+          potencia: isNaN(pot) ? null : pot,
+          media_potencia: isNaN(med) ? null : med,
+          OBS: obsStr || null,
+          STATUS_RECEPTORES: stRec,
+          _delta: delta,
+          _absDelta: delta !== null ? Math.abs(delta) : 0,
+          _search: [item.node, item.cmts, item.porta, item.cidade, item.cluster, item.sigla, item.estado, item.id, obsStr].join(' ').toLowerCase()
+        };
+        let s = 0;
+        if (obj.STATUS_RECEPTORES === 'CRITICO') s += 100;
+        else if (obj.STATUS_RECEPTORES === 'ATENÇÃO') s += 40;
+        if (obj.status === 'offline') s += 50;
+        if (obj.status_potencia === 'alta' || obj.status_potencia === 'baixa') s += 30;
+        if (obj.OBS) s += 15;
+        s += Math.min(20, obj._absDelta);
+        obj._severity = s;
+        return obj;
+      });
+    }
+
+    async function fetchSupabaseTableAll(tableName, selectCols = '*') {
+      const pageSize = 1000;
+      const baseHeaders = {
+        'apikey': SUPABASE_PUBLISHABLE_KEY,
+        'Accept': 'application/json'
+      };
+
+      const firstUrl = `${SUPABASE_URL}/rest/v1/${tableName}?select=${encodeURIComponent(selectCols)}&limit=${pageSize}&offset=0`;
+      const firstResp = await fetch(firstUrl, {
+        headers: { ...baseHeaders, 'Prefer': 'count=exact' },
+        cache: 'no-store'
+      });
+      if (!firstResp.ok) {
+        let msg = `Supabase ${tableName} HTTP ${firstResp.status}`;
+        try { const e = await firstResp.json(); if (e && e.message) msg += ` (${e.message})`; } catch {}
+        throw new Error(msg);
+      }
+      const firstRows = await firstResp.json();
+      const contentRange = firstResp.headers.get('content-range') || '';
+      const totalMatch = contentRange.match(/\/(\d+)$/);
+      const totalCount = totalMatch ? parseInt(totalMatch[1], 10) : firstRows.length;
+
+      if (totalCount <= pageSize || firstRows.length < pageSize) {
+        return firstRows;
+      }
+
+      const promises = [];
+      for (let offset = pageSize; offset < totalCount; offset += pageSize) {
+        const url = `${SUPABASE_URL}/rest/v1/${tableName}?select=${encodeURIComponent(selectCols)}&limit=${pageSize}&offset=${offset}`;
+        promises.push(
+          fetch(url, { headers: baseHeaders, cache: 'no-store' }).then(r => {
+            if (!r.ok) throw new Error(`Supabase ${tableName} offset ${offset} HTTP ${r.status}`);
+            return r.json();
+          })
+        );
+      }
+
+      const restPages = await Promise.all(promises);
+      return firstRows.concat(...restPages);
+    }
+
+    async function fetchSupabaseSyncStatus() {
+      try {
+        const resp = await fetch(`${SUPABASE_URL}/rest/v1/sync_status?select=*`, {
+          headers: { 'apikey': SUPABASE_PUBLISHABLE_KEY, 'Accept': 'application/json' },
+          cache: 'no-store'
+        });
+        if (!resp.ok) return {};
+        const arr = await resp.json();
+        const map = {};
+        for (const r of arr) map[r.fonte] = r;
+        return map;
+      } catch { return {}; }
+    }
+
+    function isSegurancaPublica(item) {
+      if (!item || !item.sumario) return false;
+      const norm = String(item.sumario)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase();
+      return norm.includes('SEGURANCA PUBLICA');
+    }
+
+    function enrichSgo(arr) {
+      return arr.map((item) => ({
+        ...item,
+        _search: [
+          item.id, item.node, item.cidade, item.status_sgo, item.tecnologia,
+          item.topologia, item.toa, item.status_toa, item.grupo, item.organizacao, item.sumario
+        ].join(' ').toLowerCase()
+      }));
+    }
+
+    function setLiveStatus(mode, text) {
+      const pill = $('livePill');
+      pill.className = 'live-pill' + (mode ? ' ' + mode : '');
+      $('liveText').textContent = text;
+    }
+
+    async function fetchAllData() {
+      $('loadingBar').classList.add('active');
+      $('btnRefresh').disabled = true;
+      const isSupa = (state.dataSource === 'supabase');
+      setLiveStatus('loading', isSupa ? 'Carregando do Supabase Online...' : 'Consultando Rede Interna...');
+      $('errorBanner').classList.remove('visible');
+
+      const t0 = performance.now();
+      const errors = [];
+      let syncMeta = {};
+
+      let headRes, sgoRes;
+      if (isSupa) {
+        const results = await Promise.allSettled([
+          fetchSupabaseTableAll('headend_tx_rx', 'chave_porta,id,cod_operadora,estado,grupo,sigla,cidade,data_coleta,cluster,sigla_grafana,cmts,tipo,node,porta,potencia,media_potencia,status,status_potencia,obs,status_receptores'),
+          fetchSupabaseTableAll('sgo_incidentes', '*'),
+          fetchSupabaseSyncStatus()
+        ]);
+        headRes = results[0];
+        sgoRes  = results[1];
+        if (results[2].status === 'fulfilled') syncMeta = results[2].value || {};
+      } else {
+        const results = await Promise.allSettled([
+          fetch(HEADEND_LOCAL_URL + '?_t=' + Date.now(), { cache: 'no-store' }).then(async r => {
+            if (!r.ok) throw new Error(`Headend HTTP ${r.status}`);
+            return r.json();
+          }),
+          fetch(SGO_LOCAL_URL + '?_t=' + Date.now(), { cache: 'no-store' }).then(async r => {
+            if (!r.ok) throw new Error(`SGO HTTP ${r.status}`);
+            return r.json();
+          })
+        ]);
+        headRes = results[0];
+        sgoRes  = results[1];
+      }
+
+      if (headRes.status === 'fulfilled' && Array.isArray(headRes.value)) {
+        state.headRaw = enrichHeadend(headRes.value);
+        let latest = (syncMeta.headend_tx_rx && syncMeta.headend_tx_rx.ultima_coleta) || '';
+        if (!latest) {
+          for (let i = 0; i < Math.min(state.headRaw.length, 30); i++) {
+            if (state.headRaw[i].data_coleta > latest) latest = state.headRaw[i].data_coleta;
+          }
+        }
+        const dt = latest ? new Date(latest) : null;
+        $('headendMeta').textContent = `Headend: ${fmtNum(state.headRaw.length)} portas (${dt && !isNaN(dt) ? dt.toLocaleString('pt-BR') : '—'})`;
+      } else {
+        errors.push('Headend: ' + (headRes.reason?.message || 'falha'));
+      }
+
+      if (sgoRes.status === 'fulfilled') {
+        const val = sgoRes.value;
+        const rows = Array.isArray(val) ? val : (Array.isArray(val.tabela) ? val.tabela : []);
+        const validRows = [];
+        const excludedRows = [];
+        for (const r of rows) {
+          if (isSegurancaPublica(r)) excludedRows.push(r);
+          else validRows.push(r);
+        }
+        state.sgoRaw = enrichSgo(validRows);
+        state.sgoExcludedSegPub = excludedRows;
+
+        const rawTs = (syncMeta.sgo_incidentes && syncMeta.sgo_incidentes.ultima_coleta) || val.shared_at || '';
+        const dt = rawTs ? new Date(rawTs) : null;
+        $('sgoMeta').textContent = `· SGO: ${fmtNum(state.sgoRaw.length)} incidentes (${dt && !isNaN(dt) ? dt.toLocaleString('pt-BR') : '—'})`;
+
+        const badge = $('segPubBadge');
+        if (excludedRows.length > 0) {
+          badge.style.display = 'inline-flex';
+          badge.textContent = `🛡️ ${fmtNum(excludedRows.length)} ocultados (Segurança Pública)`;
+        } else {
+          badge.style.display = 'none';
+        }
+      } else {
+        errors.push('SGO: ' + (sgoRes.reason?.message || 'falha'));
+      }
+
+      const elapsed = Math.round(performance.now() - t0);
+      const syncDt = syncMeta.headend_tx_rx && syncMeta.headend_tx_rx.ultima_sincronizacao
+        ? new Date(syncMeta.headend_tx_rx.ultima_sincronizacao).toLocaleTimeString('pt-BR')
+        : new Date().toLocaleTimeString('pt-BR');
+      $('syncInfo').textContent = isSupa
+        ? `· ☁️ Supabase (${elapsed} ms · sync ${syncDt})`
+        : `· 🏢 Local (${elapsed} ms · ${syncDt})`;
+
+      if (errors.length > 0) {
+        $('errorMessage').textContent = errors.join(' | ') + (isSupa
+          ? '. Verifique se as tabelas foram criadas no Supabase (supabase_online_schema.sql) e se Sync-OnlineSupabase.ps1 foi executado.'
+          : '. Certifique-se de abrir pelo servidor local (Abrir-Dashboard-Headend.bat).');
+        $('errorBanner').classList.add('visible');
+        setLiveStatus('error', 'Erro / Pendente');
+      } else {
+        setLiveStatus('', isSupa ? 'ONLINE · Supabase' : 'AO VIVO · Local');
+      }
+
+      computeCorrelation();
+
+      $('loadingBar').classList.remove('active');
+      $('btnRefresh').disabled = false;
+      resetCountdown();
+    }
+
+    // =========================================================================
+    // KPI & DROPDOWN UPDATES
+    // =========================================================================
+    function fillSelect(id, values, allLabel) {
+      const sel = $(id);
+      const prev = sel.value;
+      let html = `<option value="">${allLabel} (${values.length})</option>`;
+      for (const v of values) html += `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`;
+      sel.innerHTML = html;
+      if (prev && values.includes(prev)) sel.value = prev;
+    }
+
+    function updateAllKpisAndDropdowns() {
+      // Correlation KPIs
+      const paired = state.corrSgoPaired;
+      let cCrit = 0, cWarn = 0, cOk = 0;
+      const pairedPortsSet = new Set();
+      for (const s of paired) {
+        if (s._heWorstStatus === 'CRITICO') cCrit++;
+        else if (s._heWorstStatus === 'ATENÇÃO') cWarn++;
+        else cOk++;
+        for (const h of s._headPorts) pairedPortsSet.add(h.id);
+      }
+
+      const noSgo = state.corrHeadSemSgo;
+      const noSgoNodes = new Set(noSgo.map(h => h._baseNode));
+      const onlySgo = state.sgoRaw.length - paired.length;
+
+      $('cValPaired').textContent = fmtNum(paired.length);
+      $('cMetaNodes').textContent = `${fmtNum(state.corrByNode.length)} nodes únicos`;
+      $('cMetaPorts').textContent = `${fmtNum(pairedPortsSet.size)} portas HE`;
+
+      $('cValCrit').textContent = fmtNum(cCrit);
+      $('cValWarn').textContent = fmtNum(cWarn);
+      $('cValOk').textContent   = fmtNum(cOk);
+
+      $('cValNoSgo').textContent = fmtNum(noSgo.length);
+      $('cMetaNoSgoNodes').textContent = `${fmtNum(noSgoNodes.size)} nodes afetados`;
+
+      $('cValOnlySgo').textContent = fmtNum(onlySgo);
+
+      $('tabBadgeCorr').textContent = `${fmtNum(paired.length)} SGO · ${fmtNum(noSgo.length)} s/SGO`;
+      $('tabBadgeHead').textContent = fmtNum(state.headRaw.length);
+      $('tabBadgeSgo').textContent  = fmtNum(state.sgoRaw.length);
+
+      // Correlation Dropdowns
+      const corrCities = [...new Set([...paired.map(s => s.cidade), ...noSgo.map(h => h.cidade)].filter(Boolean))].sort();
+      const corrCmts   = [...new Set([...state.headRaw.map(h => h.cmts)].filter(Boolean))].sort();
+      const corrSgoSt  = [...new Set(state.sgoRaw.map(s => s.status_sgo).filter(Boolean))].sort();
+      fillSelect('cCidade', corrCities, 'Todas');
+      fillSelect('cCmts', corrCmts, 'Todos');
+      fillSelect('cStatusSgo', corrSgoSt, 'Todos');
+      updateCorrGrupoOptions();
+
+      // Headend KPIs & Dropdowns
+      const hd = state.headRaw;
+      const hTotal = hd.length || 1;
+      let rx = 0, tx = 0, hCrit = 0, hWarn = 0, hOk = 0, hOff = 0, hAlta = 0, hBaixa = 0, hObs = 0, hDelta = 0, hComSgo = 0;
+      const cmtsSet = new Set();
+      for (const r of hd) {
+        if (r.cmts) cmtsSet.add(r.cmts);
+        if (r.tipo === 'RX') rx++; else if (r.tipo === 'TX') tx++;
+        if (r.STATUS_RECEPTORES === 'CRITICO') hCrit++;
+        else if (r.STATUS_RECEPTORES === 'ATENÇÃO') hWarn++;
+        else hOk++;
+        if (r.status === 'offline') hOff++;
+        if (r.status_potencia === 'alta') hAlta++;
+        if (r.status_potencia === 'baixa') hBaixa++;
+        if (r.OBS) hObs++;
+        if (r._absDelta >= 3) hDelta++;
+        if (r._sgoCount > 0) hComSgo++;
+      }
+
+      $('valTotal').textContent = fmtNum(hd.length);
+      $('metaRxTx').textContent = `RX: ${fmtNum(rx)} | TX: ${fmtNum(tx)}`;
+      $('metaCmts').textContent = `${fmtNum(cmtsSet.size)} CMTS`;
+      $('valCrit').textContent  = fmtNum(hCrit);
+      $('pctCrit').textContent  = `${((hCrit / hTotal) * 100).toFixed(1)}%`;
+      $('valWarn').textContent  = fmtNum(hWarn);
+      $('pctWarn').textContent  = `${((hWarn / hTotal) * 100).toFixed(1)}%`;
+      $('valOk').textContent    = fmtNum(hOk);
+      $('pctOk').textContent    = `${((hOk / hTotal) * 100).toFixed(1)}%`;
+      $('valOff').textContent   = fmtNum(hOff);
+      $('metaPotAnom').textContent = `Alta: ${hAlta} | Baixa: ${hBaixa}`;
+      $('pctOff').textContent   = `${((hOff / hTotal) * 100).toFixed(1)}%`;
+      $('valObs').textContent   = fmtNum(hObs);
+      $('pctObs').textContent   = `${((hObs / hTotal) * 100).toFixed(1)}%`;
+
+      $('qcAll').textContent = fmtNum(hd.length);
+      $('qcCrit').textContent = fmtNum(hCrit);
+      $('qcWarn').textContent = fmtNum(hWarn);
+      $('qcOff').textContent = fmtNum(hOff);
+      $('qcComSgo').textContent = fmtNum(hComSgo);
+      $('qcCritSemSgo').textContent = fmtNum(noSgo.length);
+      $('qcObs').textContent = fmtNum(hObs);
+      $('qcDelta').textContent = fmtNum(hDelta);
+
+      fillSelect('fCluster', [...new Set(hd.map(r => r.cluster).filter(Boolean))].sort(), 'Todos');
+      fillSelect('fCidade',  [...new Set(hd.map(r => r.cidade).filter(Boolean))].sort(), 'Todas');
+      fillSelect('fCmts',    [...cmtsSet].sort(), 'Todos');
+
+      // SGO Dropdowns & Chip Counts
+      $('sqAll').textContent    = fmtNum(state.sgoRaw.length);
+      $('sqComHe').textContent  = fmtNum(paired.length);
+      $('sqHeCrit').textContent = fmtNum(cCrit);
+      $('sqHeWarn').textContent = fmtNum(cWarn);
+      $('sqHeOk').textContent   = fmtNum(cOk);
+      $('sqSemHe').textContent  = fmtNum(onlySgo);
+
+      fillSelect('sCidade',    [...new Set(state.sgoRaw.map(r => r.cidade).filter(Boolean))].sort(), 'Todas');
+      fillSelect('sTopologia', [...new Set(state.sgoRaw.map(r => r.topologia).filter(Boolean))].sort(), 'Todas');
+      fillSelect('sStatus',    corrSgoSt, 'Todos');
+      fillSelect('sSla',       [...new Set(state.sgoRaw.map(r => r.sla).filter(Boolean))].sort(), 'Todos');
+      updateSgoGrupoOptions();
+    }
+
+    function buildCountedOptions(items) {
+      const m = new Map();
+      for (const it of items) {
+        const g = it.grupo;
+        if (!g) continue;
+        m.set(g, (m.get(g) || 0) + 1);
+      }
+      return [...m.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
+        .map(([name, count]) => ({ name, count }));
+    }
+
+    function updateCorrGrupoOptions() {
+      const src = (state.corrSubView === 'head_sem_sgo') ? state.corrHeadSemSgo : state.corrSgoPaired;
+      state.corrGrupoOptions = buildCountedOptions(src);
+      const valid = new Set(state.corrGrupoOptions.map(o => o.name));
+      for (const sel of [...state.corrSelectedGrupos]) {
+        if (!valid.has(sel)) state.corrSelectedGrupos.delete(sel);
+      }
+      renderMultiSelectList('corr');
+      updateMultiSelectButton('corr');
+    }
+
+    function updateSgoGrupoOptions() {
+      state.sgoGrupoOptions = buildCountedOptions(state.sgoRaw);
+      const valid = new Set(state.sgoGrupoOptions.map(o => o.name));
+      for (const sel of [...state.sgoSelectedGrupos]) {
+        if (!valid.has(sel)) state.sgoSelectedGrupos.delete(sel);
+      }
+      renderMultiSelectList('sgo');
+      updateMultiSelectButton('sgo');
+    }
+
+    function toggleMultiSelect(wrapId) {
+      const el = $(wrapId);
+      const wasOpen = el.classList.contains('open');
+      document.querySelectorAll('.ms-wrap.open').forEach(w => w.classList.remove('open'));
+      if (!wasOpen) {
+        el.classList.add('open');
+        const inp = el.querySelector('input[type="text"]');
+        if (inp) setTimeout(() => inp.focus(), 10);
+      }
+    }
+
+    function renderMultiSelectList(scope) {
+      const isCorr = (scope === 'corr');
+      const opts = isCorr ? state.corrGrupoOptions : state.sgoGrupoOptions;
+      const selSet = isCorr ? state.corrSelectedGrupos : state.sgoSelectedGrupos;
+      const searchEl = $(isCorr ? 'cGrupoSearch' : 'sGrupoSearch');
+      const listEl = $(isCorr ? 'cGrupoList' : 'sGrupoList');
+      const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
+
+      const filtered = q ? opts.filter(o => o.name.toLowerCase().includes(q)) : opts;
+      if (!filtered.length) {
+        listEl.innerHTML = '<div style="padding:10px; text-align:center; font-size:11.5px; color:var(--text-dim);">Nenhum grupo encontrado</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((o, idx) => {
+        const checked = selSet.has(o.name) ? 'checked' : '';
+        return `
+          <label class="ms-item" title="${escapeHtml(o.name)}">
+            <span class="ms-item-left">
+              <input type="checkbox" ${checked} onchange="onToggleMultiItem('${scope}', ${idx}, this.checked)" data-name="${escapeHtml(o.name)}" />
+              <span class="ms-item-text">${escapeHtml(o.name)}</span>
+            </span>
+            <span class="ms-item-cnt">${fmtNum(o.count)}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function onToggleMultiItem(scope, idx, isChecked) {
+      const isCorr = (scope === 'corr');
+      const listEl = $(isCorr ? 'cGrupoList' : 'sGrupoList');
+      const selSet = isCorr ? state.corrSelectedGrupos : state.sgoSelectedGrupos;
+      const checkboxes = listEl.querySelectorAll('input[type="checkbox"]');
+      const cb = checkboxes[idx];
+      if (!cb) return;
+      const val = cb.getAttribute('data-name');
+      if (isChecked) selSet.add(val);
+      else selSet.delete(val);
+
+      updateMultiSelectButton(scope);
+      if (isCorr) { state.corrPage = 1; applyCorrFilters(); }
+      else { state.sgoPage = 1; applySgoFilters(); }
+    }
+
+    function selectAllMulti(scope) {
+      const isCorr = (scope === 'corr');
+      const opts = isCorr ? state.corrGrupoOptions : state.sgoGrupoOptions;
+      const selSet = isCorr ? state.corrSelectedGrupos : state.sgoSelectedGrupos;
+      const q = ($(isCorr ? 'cGrupoSearch' : 'sGrupoSearch').value || '').trim().toLowerCase();
+      for (const o of opts) {
+        if (!q || o.name.toLowerCase().includes(q)) selSet.add(o.name);
+      }
+      renderMultiSelectList(scope);
+      updateMultiSelectButton(scope);
+      if (isCorr) { state.corrPage = 1; applyCorrFilters(); }
+      else { state.sgoPage = 1; applySgoFilters(); }
+    }
+
+    function clearMulti(scope) {
+      const isCorr = (scope === 'corr');
+      const selSet = isCorr ? state.corrSelectedGrupos : state.sgoSelectedGrupos;
+      selSet.clear();
+      const searchEl = $(isCorr ? 'cGrupoSearch' : 'sGrupoSearch');
+      if (searchEl) searchEl.value = '';
+      renderMultiSelectList(scope);
+      updateMultiSelectButton(scope);
+      if (isCorr) { state.corrPage = 1; applyCorrFilters(); }
+      else { state.sgoPage = 1; applySgoFilters(); }
+    }
+
+    function updateMultiSelectButton(scope) {
+      const isCorr = (scope === 'corr');
+      const opts = isCorr ? state.corrGrupoOptions : state.sgoGrupoOptions;
+      const selSet = isCorr ? state.corrSelectedGrupos : state.sgoSelectedGrupos;
+      const btn = $(isCorr ? 'cGrupoBtn' : 'sGrupoBtn');
+      const lbl = $(isCorr ? 'cGrupoLabel' : 'sGrupoLabel');
+
+      if (selSet.size === 0) {
+        lbl.textContent = `Todos (${opts.length})`;
+        btn.classList.remove('has-selection');
+      } else if (selSet.size === 1) {
+        lbl.textContent = [...selSet][0];
+        btn.classList.add('has-selection');
+      } else {
+        lbl.textContent = `${selSet.size} grupos selecionados`;
+        btn.classList.add('has-selection');
+      }
+    }
+
+    // =========================================================================
+    // TAB SWITCHING
+    // =========================================================================
+    function switchMainTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + tab));
+    }
+
+    // =========================================================================
+    // TAB 1: CORRELATION LOGIC & RENDERING
+    // =========================================================================
+    function setCorrSubView(sub, quickOpt) {
+      state.corrSubView = sub;
+      $('subBtnSgoHead').classList.toggle('active', sub === 'sgo_x_head');
+      $('subBtnHeadSemSgo').classList.toggle('active', sub === 'head_sem_sgo');
+      $('subBtnByNode').classList.toggle('active', sub === 'by_node');
+
+      if (quickOpt !== undefined) {
+        state.corrQuick = quickOpt;
+        document.querySelectorAll('#corrQuickChips .chip').forEach(c => c.classList.toggle('active', c.dataset.cquick === quickOpt));
+      }
+
+      document.querySelectorAll('#pane-corr .kpi-card').forEach(k => k.classList.remove('active'));
+      if (sub === 'head_sem_sgo') $('ckpiNoSgo').classList.add('active');
+      else if (state.corrQuick === 'critico') $('ckpiCrit').classList.add('active');
+      else if (state.corrQuick === 'atencao') $('ckpiWarn').classList.add('active');
+      else if (state.corrQuick === 'ok') $('ckpiOk').classList.add('active');
+      else $('ckpiPaired').classList.add('active');
+
+      updateCorrGrupoOptions();
+      state.corrPage = 1;
+      applyCorrFilters();
+    }
+
+    function setCorrQuick(q) {
+      state.corrQuick = q;
+      document.querySelectorAll('#corrQuickChips .chip').forEach(c => c.classList.toggle('active', c.dataset.cquick === q));
+      state.corrPage = 1;
+      applyCorrFilters();
+    }
+
+    function clearCorrFilters() {
+      $('cSearch').value = '';
+      $('cCidade').value = '';
+      $('cCmts').value = '';
+      state.corrSelectedGrupos.clear();
+      if ($('cGrupoSearch')) $('cGrupoSearch').value = '';
+      renderMultiSelectList('corr');
+      updateMultiSelectButton('corr');
+      $('cStatusSgo').value = '';
+      $('cHeStatus').value = '';
+      setCorrQuick('all');
+    }
+
+    function applyCorrFilters() {
+      const q = $('cSearch').value.trim().toLowerCase();
+      const cidade = $('cCidade').value;
+      const cmts = $('cCmts').value;
+      const selGrupos = state.corrSelectedGrupos;
+      const hasGrupo = selGrupos.size > 0;
+      const stSgo = $('cStatusSgo').value;
+      const heSt = $('cHeStatus').value;
+      const qf = state.corrQuick;
+
+      let src = [];
+      if (state.corrSubView === 'sgo_x_head') {
+        src = state.corrSgoPaired.filter(s => {
+          if (cidade && s.cidade !== cidade) return false;
+          if (cmts && !s._heCmts.includes(cmts)) return false;
+          if (hasGrupo && !selGrupos.has(s.grupo)) return false;
+          if (stSgo && s.status_sgo !== stSgo) return false;
+          if (heSt && s._heWorstStatus !== heSt) return false;
+          if (qf === 'critico' && s._heWorstStatus !== 'CRITICO') return false;
+          if (qf === 'atencao' && s._heWorstStatus !== 'ATENÇÃO') return false;
+          if (qf === 'ok' && s._heWorstStatus !== 'OK') return false;
+          if (qf === 'offline' && s._heOfflineCount === 0) return false;
+          if (qf === 'sla_perdido' && !String(s.sla).toUpperCase().includes('PERDIDO')) return false;
+          if (qf === 'exact_only' && s._matchType !== 'EXATO') return false;
+          if (q && !(s._search.includes(q) || s._heCmts.toLowerCase().includes(q) || s._heNodes.toLowerCase().includes(q))) return false;
+          return true;
+        });
+      } else if (state.corrSubView === 'head_sem_sgo') {
+        src = state.corrHeadSemSgo.filter(h => {
+          if (cidade && h.cidade !== cidade) return false;
+          if (cmts && h.cmts !== cmts) return false;
+          if (hasGrupo && !selGrupos.has(h.grupo)) return false;
+          if (heSt && h.STATUS_RECEPTORES !== heSt) return false;
+          if (qf === 'critico' && h.STATUS_RECEPTORES !== 'CRITICO') return false;
+          if (qf === 'atencao' && h.STATUS_RECEPTORES !== 'ATENÇÃO') return false;
+          if (qf === 'ok' && h.STATUS_RECEPTORES !== 'OK') return false;
+          if (qf === 'offline' && h.status !== 'offline') return false;
+          if (q && !h._search.includes(q)) return false;
+          return true;
+        });
+      } else {
+        src = state.corrByNode.filter(g => {
+          if (cidade && g.cidade !== cidade) return false;
+          if (cmts && !g.cmts.includes(cmts)) return false;
+          if (hasGrupo && !g.sgoTickets.some(t => selGrupos.has(t.grupo))) return false;
+          if (heSt && g.worstStatus !== heSt) return false;
+          if (qf === 'critico' && g.worstStatus !== 'CRITICO') return false;
+          if (qf === 'atencao' && g.worstStatus !== 'ATENÇÃO') return false;
+          if (qf === 'ok' && g.worstStatus !== 'OK') return false;
+          if (qf === 'offline' && g.offlineCount === 0) return false;
+          if (qf === 'exact_only' && g.matchType !== 'EXATO') return false;
+          if (q && !g._search.includes(q)) return false;
+          return true;
+        });
+      }
+
+      src.sort((a, b) => (b._priority || 0) - (a._priority || 0));
+      state.corrFiltered = src;
+      renderCorrCharts();
+      renderCorrTable();
+    }
+
+    function renderCorrCharts() {
+      // Chart 1: SGO Paired by City
+      const cityMap = new Map();
+      for (const s of state.corrSgoPaired) {
+        const c = s.cidade || 'N/D';
+        if (!cityMap.has(c)) cityMap.set(c, { name: c, total: 0, crit: 0, warn: 0, ok: 0 });
+        const g = cityMap.get(c);
+        g.total++;
+        if (s._heWorstStatus === 'CRITICO') g.crit++;
+        else if (s._heWorstStatus === 'ATENÇÃO') g.warn++;
+        else g.ok++;
+      }
+      const cities = [...cityMap.values()].sort((a, b) => b.total - a.total).slice(0, 8);
+      if (!cities.length) {
+        $('corrCityBars').innerHTML = '<div class="empty-state" style="padding:18px;">Sem correlações no modo atual.</div>';
+      } else {
+        $('corrCityBars').innerHTML = cities.map(g => {
+          const pC = (g.crit / g.total) * 100, pW = (g.warn / g.total) * 100, pO = (g.ok / g.total) * 100;
+          return `
+            <div class="bar-item" onclick="$('cCidade').value=($('cCidade').value==='${escapeHtml(g.name).replace(/'/g,"\\'")}'?'':'${escapeHtml(g.name).replace(/'/g,"\\'")}'); state.corrPage=1; applyCorrFilters();">
+              <div class="bar-item-head">
+                <span class="bar-item-name">${escapeHtml(g.name)}</span>
+                <span class="bar-item-stats">
+                  <strong style="color:var(--text);">${g.total} SGO</strong>
+                  · <span style="color:var(--crit);">${g.crit} crít</span>
+                  · <span style="color:var(--warn);">${g.warn} aten</span>
+                  · <span style="color:var(--ok);">${g.ok} ok</span>
+                </span>
+              </div>
+              <div class="stacked-track">
+                <div class="seg-crit" style="width:${pC}%"></div>
+                <div class="seg-warn" style="width:${pW}%"></div>
+                <div class="seg-ok"   style="width:${pO}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Chart 2: Top CMTS with CRITICO/offline (With SGO vs Without SGO)
+      const cmtsMap = new Map();
+      for (const h of state.headRaw) {
+        if (h.STATUS_RECEPTORES !== 'CRITICO' && h.status !== 'offline') continue;
+        if (h._sgoCount === 0 && h._isSegPub) continue;
+        const k = h.cmts || 'N/D';
+        if (!cmtsMap.has(k)) cmtsMap.set(k, { name: k, cidade: h.cidade || '', comSgo: 0, semSgo: 0, total: 0 });
+        const g = cmtsMap.get(k);
+        g.total++;
+        if (h._sgoCount > 0) g.comSgo++; else g.semSgo++;
+      }
+      const topCmts = [...cmtsMap.values()].sort((a, b) => b.total - a.total).slice(0, 8);
+      if (!topCmts.length) {
+        $('corrCmtsBars').innerHTML = '<div class="empty-state" style="padding:18px;">Nenhum CMTS crítico encontrado.</div>';
+      } else {
+        const maxT = topCmts[0].total || 1;
+        $('corrCmtsBars').innerHTML = topCmts.map(g => {
+          const wCom = (g.comSgo / maxT) * 100;
+          const wSem = (g.semSgo / maxT) * 100;
+          return `
+            <div class="bar-item" onclick="$('cCmts').value=($('cCmts').value==='${escapeHtml(g.name).replace(/'/g,"\\'")}'?'':'${escapeHtml(g.name).replace(/'/g,"\\'")}'); state.corrPage=1; applyCorrFilters();">
+              <div class="bar-item-head">
+                <span class="bar-item-name mono">${escapeHtml(g.name)} <span style="font-family:var(--font-sans); color:var(--text-dim); font-weight:400;">(${escapeHtml(g.cidade)})</span></span>
+                <span class="bar-item-stats">
+                  <span style="color:#818cf8;">${g.comSgo} c/ SGO</span> · <span style="color:var(--obs);">${g.semSgo} s/ SGO</span>
+                </span>
+              </div>
+              <div class="stacked-track">
+                <div class="seg-sgo" style="width:${wCom}%"></div>
+                <div class="seg-obs" style="width:${wSem}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderCorrTable() {
+      const total = state.corrFiltered.length;
+      const pageSize = 80;
+      state.corrTotalPages = Math.max(1, Math.ceil(total / pageSize));
+      if (state.corrPage > state.corrTotalPages) state.corrPage = state.corrTotalPages;
+      const start = (state.corrPage - 1) * pageSize;
+      const slice = state.corrFiltered.slice(start, start + pageSize);
+
+      $('corrPageInfo').textContent = `Página ${state.corrPage} de ${state.corrTotalPages}`;
+      $('cBtnFirst').disabled = state.corrPage <= 1;
+      $('cBtnPrev').disabled  = state.corrPage <= 1;
+      $('cBtnNext').disabled  = state.corrPage >= state.corrTotalPages;
+      $('cBtnLast').disabled  = state.corrPage >= state.corrTotalPages;
+
+      if (state.corrSubView === 'sgo_x_head') {
+        $('corrTableSummary').innerHTML = `Exibindo <strong>${total ? fmtNum(start + 1) + '–' + fmtNum(start + slice.length) : '0–0'}</strong> de <strong>${fmtNum(total)}</strong> tickets SGO correlacionados ao Headend`;
+        $('corrThead').innerHTML = `
+          <tr>
+            <th>Pior HE</th>
+            <th>Ticket SGO</th>
+            <th>Status SGO</th>
+            <th>SLA</th>
+            <th>Tempo</th>
+            <th>Cidade</th>
+            <th>Node SGO</th>
+            <th>Match</th>
+            <th>Portas HE (RX/TX)</th>
+            <th class="num">Menor RX (dBm)</th>
+            <th class="num">Maior Δ (dB)</th>
+            <th>CMTS</th>
+            <th>TOA</th>
+            <th>Grupo</th>
+          </tr>
+        `;
+        if (!slice.length) {
+          $('corrTbody').innerHTML = `<tr><td colspan="14" class="empty-state">Nenhum ticket correlacionado encontrado para este filtro.</td></tr>`;
+          return;
+        }
+        $('corrTbody').innerHTML = slice.map((s, idx) => {
+          const gIdx = start + idx;
+          const dStr = s._heWorstDelta !== null ? ((s._heWorstDelta > 0 ? '+' : '') + s._heWorstDelta.toFixed(2)) : '—';
+          const dCls = s._heMaxAbsDelta >= 6 ? 'delta-bad' : (s._heMaxAbsDelta >= 3 ? 'delta-warn' : 'delta-ok');
+          const offTag = s._heOfflineCount > 0 ? ` <span class="badge b-crit">${s._heOfflineCount} off</span>` : '';
+          const matchBadge = s._matchType === 'EXATO'
+            ? '<span class="badge b-ok">EXATO</span>'
+            : '<span class="badge b-sgo">BASE</span>';
+          return `
+            <tr onclick="openCorrSgoDrawer(${gIdx})">
+              <td>${badgeReceptor(s._heWorstStatus)}${offTag}</td>
+              <td class="mono" style="font-weight:700; color:#818cf8;">${escapeHtml(s.id)}</td>
+              <td><span class="badge b-muted">${escapeHtml(s.status_sgo)}</span></td>
+              <td>${badgeSla(s.sla, s.sla_label)}</td>
+              <td class="mono">${escapeHtml(s.tempo_aberto)}</td>
+              <td>${escapeHtml(s.cidade)}</td>
+              <td class="mono" style="font-weight:700;"><span class="truncate" title="${escapeHtml(s.node)}">${escapeHtml(s.node)}</span></td>
+              <td>${matchBadge}</td>
+              <td class="mono">${s._headCount} <span style="color:var(--text-dim);">(${s._heRxCount} RX / ${s._heTxCount} TX)</span></td>
+              <td class="num">${fmtDb(s._heMinRxPot)}</td>
+              <td class="num ${dCls}">${dStr}</td>
+              <td class="mono"><span class="truncate" title="${escapeHtml(s._heCmts)}">${escapeHtml(s._heCmts)}</span></td>
+              <td class="mono">${escapeHtml(s.toa)}</td>
+              <td><span class="truncate" title="${escapeHtml(s.grupo)}">${escapeHtml(s.grupo)}</span></td>
+            </tr>
+          `;
+        }).join('');
+      }
+      else if (state.corrSubView === 'head_sem_sgo') {
+        $('corrTableSummary').innerHTML = `🚨 Exibindo <strong>${total ? fmtNum(start + 1) + '–' + fmtNum(start + slice.length) : '0–0'}</strong> de <strong>${fmtNum(total)}</strong> portas Headend <strong>CRÍTICAS / OFFLINE / POT. ANÔMALA SEM TICKET SGO ABERTO</strong>`;
+        $('corrThead').innerHTML = `
+          <tr>
+            <th>Receptor</th>
+            <th>Status</th>
+            <th>St. Potência</th>
+            <th>Cluster</th>
+            <th>Cidade</th>
+            <th>CMTS</th>
+            <th>Node Headend</th>
+            <th>Porta</th>
+            <th>Tipo</th>
+            <th class="num">Potência (dBm)</th>
+            <th class="num">Média (dBm)</th>
+            <th class="num">Δ Desvio (dB)</th>
+            <th>OBS</th>
+          </tr>
+        `;
+        if (!slice.length) {
+          $('corrTbody').innerHTML = `<tr><td colspan="13" class="empty-state">Nenhuma porta crítica sem SGO neste filtro 🎉</td></tr>`;
+          return;
+        }
+        $('corrTbody').innerHTML = slice.map((h, idx) => {
+          const gIdx = start + idx;
+          const dStr = h._delta !== null ? ((h._delta > 0 ? '+' : '') + h._delta.toFixed(2)) : '—';
+          const dCls = h._absDelta >= 6 ? 'delta-bad' : (h._absDelta >= 3 ? 'delta-warn' : 'delta-ok');
+          return `
+            <tr onclick="openHeadendDrawer(state.corrFiltered[${gIdx}])">
+              <td>${badgeReceptor(h.STATUS_RECEPTORES)}</td>
+              <td>${badgeStatus(h.status)}</td>
+              <td>${badgeStatus(h.status_potencia)}</td>
+              <td>${escapeHtml(h.cluster)}</td>
+              <td>${escapeHtml(h.cidade)}</td>
+              <td class="mono">${escapeHtml(h.cmts)}</td>
+              <td class="mono" style="font-weight:700;">${escapeHtml(h.node)}</td>
+              <td class="mono">${escapeHtml(h.porta)}</td>
+              <td><span class="badge ${h.tipo === 'TX' ? 'b-tx' : 'b-rx'}">${escapeHtml(h.tipo)}</span></td>
+              <td class="num">${fmtDb(h.potencia)}</td>
+              <td class="num" style="color:var(--text-muted);">${fmtDb(h.media_potencia)}</td>
+              <td class="num ${dCls}">${dStr}</td>
+              <td>${h.OBS ? `<span class="badge b-obs" title="${escapeHtml(h.OBS)}">${escapeHtml(h.OBS)}</span>` : '<span style="color:var(--text-dim);">—</span>'}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+      else {
+        $('corrTableSummary').innerHTML = `🧩 Exibindo <strong>${total ? fmtNum(start + 1) + '–' + fmtNum(start + slice.length) : '0–0'}</strong> de <strong>${fmtNum(total)}</strong> Nodes consolidados (SGO + Headend)`;
+        $('corrThead').innerHTML = `
+          <tr>
+            <th>Pior HE</th>
+            <th>Node Base</th>
+            <th>Cidade</th>
+            <th>CMTS</th>
+            <th>Tickets SGO</th>
+            <th>Status SGO</th>
+            <th>Portas HE</th>
+            <th>Crít / Aten / OK</th>
+            <th class="num">Menor RX (dBm)</th>
+            <th class="num">Maior Δ (dB)</th>
+            <th>Match</th>
+          </tr>
+        `;
+        if (!slice.length) {
+          $('corrTbody').innerHTML = `<tr><td colspan="11" class="empty-state">Nenhum node correlacionado neste filtro.</td></tr>`;
+          return;
+        }
+        $('corrTbody').innerHTML = slice.map((g, idx) => {
+          const gIdx = start + idx;
+          const dStr = g.worstDelta !== null ? ((g.worstDelta > 0 ? '+' : '') + g.worstDelta.toFixed(2)) : '—';
+          return `
+            <tr onclick="openNodeGroupDrawer(${gIdx})">
+              <td>${badgeReceptor(g.worstStatus)}</td>
+              <td class="mono" style="font-weight:800; color:var(--accent);">${escapeHtml(g.node)}</td>
+              <td>${escapeHtml(g.cidade)}</td>
+              <td class="mono"><span class="truncate" title="${escapeHtml(g.cmts)}">${escapeHtml(g.cmts)}</span></td>
+              <td class="mono"><span class="badge b-sgo">${g.sgoCount}</span> <span class="truncate" title="${escapeHtml(g.sgoIds)}">${escapeHtml(g.sgoIds)}</span></td>
+              <td>${escapeHtml(g.sgoStatuses)}</td>
+              <td class="mono">${g.headCount} (${g.rxCount} RX / ${g.txCount} TX)</td>
+              <td class="mono"><span style="color:var(--crit);">${g.critCount}</span> / <span style="color:var(--warn);">${g.warnCount}</span> / <span style="color:var(--ok);">${g.okCount}</span></td>
+              <td class="num">${fmtDb(g.minRxPot)}</td>
+              <td class="num">${dStr}</td>
+              <td><span class="badge ${g.matchType === 'EXATO' ? 'b-ok' : 'b-sgo'}">${g.matchType}</span></td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    function goCorrPage(p) {
+      state.corrPage = Math.max(1, Math.min(state.corrTotalPages, p));
+      renderCorrTable();
+    }
+
+    // =========================================================================
+    // TAB 2: HEADEND COMPLETE TAB
+    // =========================================================================
+    function applyHeadQuick(mode) {
+      state.headQuick = mode;
+      document.querySelectorAll('#headQuickChips .chip').forEach(el => el.classList.toggle('active', el.dataset.quick === mode));
+      document.querySelectorAll('#pane-headend .kpi-card').forEach(el => el.classList.remove('active'));
+      const kpiMap = { all: 'kpiAll', critico: 'kpiCrit', atencao: 'kpiWarn', ok: 'kpiOk', offline: 'kpiOff', obs: 'kpiObs' };
+      if (kpiMap[mode]) $(kpiMap[mode]).classList.add('active');
+      state.headPage = 1;
+      applyHeadFilters();
+    }
+
+    function clearHeadFilters() {
+      $('fSearch').value = '';
+      $('fCluster').value = '';
+      $('fCidade').value = '';
+      $('fCmts').value = '';
+      $('fTipo').value = '';
+      $('fReceptor').value = '';
+      $('fStPot').value = '';
+      applyHeadQuick('all');
+    }
+
+    function applyHeadFilters() {
+      const q = $('fSearch').value.trim().toLowerCase();
+      const cluster = $('fCluster').value;
+      const cidade = $('fCidade').value;
+      const cmts = $('fCmts').value;
+      const tipo = $('fTipo').value;
+      const receptor = $('fReceptor').value;
+      const stPot = $('fStPot').value;
+      const qf = state.headQuick;
+
+      const out = [];
+      for (const r of state.headRaw) {
+        if (cluster && r.cluster !== cluster) continue;
+        if (cidade  && r.cidade !== cidade) continue;
+        if (cmts    && r.cmts !== cmts) continue;
+        if (tipo    && r.tipo !== tipo) continue;
+        if (receptor && r.STATUS_RECEPTORES !== receptor) continue;
+        if (stPot   && r.status_potencia !== stPot) continue;
+
+        if (qf === 'critico' && r.STATUS_RECEPTORES !== 'CRITICO') continue;
+        if (qf === 'atencao' && r.STATUS_RECEPTORES !== 'ATENÇÃO') continue;
+        if (qf === 'ok'      && r.STATUS_RECEPTORES !== 'OK') continue;
+        if (qf === 'offline' && r.status !== 'offline') continue;
+        if (qf === 'com_sgo' && r._sgoCount === 0) continue;
+        if (qf === 'crit_sem_sgo' && !(r._sgoCount === 0 && !r._isSegPub && (r.STATUS_RECEPTORES === 'CRITICO' || r.status === 'offline'))) continue;
+        if (qf === 'obs'     && !r.OBS) continue;
+        if (qf === 'desvio3' && r._absDelta < 3) continue;
+        if (qf === 'rx'      && r.tipo !== 'RX') continue;
+        if (qf === 'tx'      && r.tipo !== 'TX') continue;
+        if (q && !(r._searchFull || r._search).includes(q)) continue;
+        out.push(r);
+      }
+
+      state.headFiltered = out;
+      sortHeadFiltered();
+      renderHeadCharts();
+      renderHeadTable();
+    }
+
+    function sortHeadFiltered() {
+      const key = state.headSortKey;
+      const mult = state.headSortDir === 'asc' ? 1 : -1;
+      state.headFiltered.sort((a, b) => {
+        const va = a[key], vb = b[key];
+        if (va === vb) return 0;
+        if (va === null || va === undefined) return 1;
+        if (vb === null || vb === undefined) return -1;
+        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mult;
+        return String(va).localeCompare(String(vb), 'pt-BR') * mult;
+      });
+      document.querySelectorAll('thead th[data-hsort]').forEach(th => {
+        const ind = th.querySelector('.sort-ind');
+        if (ind) ind.textContent = (th.dataset.hsort === key) ? (state.headSortDir === 'asc' ? '▲' : '▼') : '';
+      });
+    }
+
+    function setGeoMode(m) {
+      state.geoMode = m;
+      $('btnGroupCluster').classList.toggle('active', m === 'cluster');
+      $('btnGroupCidade').classList.toggle('active', m === 'cidade');
+      renderHeadCharts();
+    }
+
+    function setCmtsMode(m) {
+      state.cmtsMode = m;
+      $('btnCmtsCrit').classList.toggle('active', m === 'crit');
+      $('btnCmtsAll').classList.toggle('active', m === 'all');
+      $('btnCmtsObs').classList.toggle('active', m === 'obs');
+      renderHeadCharts();
+    }
+
+    function renderHeadCharts() {
+      // Geo bars
+      const field = state.geoMode;
+      const gMap = new Map();
+      for (const r of state.headFiltered) {
+        const k = r[field] || 'N/D';
+        if (!gMap.has(k)) gMap.set(k, { name: k, total: 0, ok: 0, warn: 0, crit: 0 });
+        const g = gMap.get(k);
+        g.total++;
+        if (r.STATUS_RECEPTORES === 'CRITICO') g.crit++;
+        else if (r.STATUS_RECEPTORES === 'ATENÇÃO') g.warn++;
+        else g.ok++;
+      }
+      const gItems = [...gMap.values()].sort((a, b) => b.total - a.total);
+      $('geoBars').innerHTML = gItems.length ? gItems.map(g => {
+        const pO = (g.ok / g.total) * 100, pW = (g.warn / g.total) * 100, pC = (g.crit / g.total) * 100;
+        const selId = field === 'cluster' ? 'fCluster' : 'fCidade';
+        return `
+          <div class="bar-item" onclick="$('${selId}').value=($('${selId}').value==='${escapeHtml(g.name).replace(/'/g,"\\'")}'?'':'${escapeHtml(g.name).replace(/'/g,"\\'")}'); state.headPage=1; applyHeadFilters();">
+            <div class="bar-item-head">
+              <span class="bar-item-name">${escapeHtml(g.name)}</span>
+              <span class="bar-item-stats"><strong style="color:var(--text);">${fmtNum(g.total)}</strong> · <span style="color:var(--crit);">${g.crit} crít</span> · <span style="color:var(--warn);">${g.warn} aten</span></span>
+            </div>
+            <div class="stacked-track"><div class="seg-ok" style="width:${pO}%"></div><div class="seg-warn" style="width:${pW}%"></div><div class="seg-crit" style="width:${pC}%"></div></div>
+          </div>`;
+      }).join('') : '<div class="empty-state" style="padding:18px;">Sem dados.</div>';
+
+      // CMTS bars
+      const cMap = new Map();
+      for (const r of state.headFiltered) {
+        const k = r.cmts || 'N/D';
+        if (!cMap.has(k)) cMap.set(k, { name: k, cidade: r.cidade || '', crit: 0, warn: 0, obs: 0, total: 0 });
+        const g = cMap.get(k);
+        g.total++;
+        if (r.STATUS_RECEPTORES === 'CRITICO') g.crit++;
+        else if (r.STATUS_RECEPTORES === 'ATENÇÃO') g.warn++;
+        if (r.OBS) g.obs++;
+      }
+      const metric = (g) => state.cmtsMode === 'crit' ? g.crit : (state.cmtsMode === 'all' ? g.crit + g.warn : g.obs);
+      const cTop = [...cMap.values()].filter(g => metric(g) > 0).sort((a, b) => metric(b) - metric(a)).slice(0, 8);
+      const maxC = cTop.length ? metric(cTop[0]) : 1;
+      const barCls = state.cmtsMode === 'crit' ? 'seg-crit' : (state.cmtsMode === 'obs' ? 'seg-obs' : 'seg-warn');
+      $('cmtsBars').innerHTML = cTop.length ? cTop.map(g => `
+        <div class="bar-item" onclick="$('fCmts').value=($('fCmts').value==='${escapeHtml(g.name).replace(/'/g,"\\'")}'?'':'${escapeHtml(g.name).replace(/'/g,"\\'")}'); state.headPage=1; applyHeadFilters();">
+          <div class="bar-item-head">
+            <span class="bar-item-name mono">${escapeHtml(g.name)} <span style="font-family:var(--font-sans); color:var(--text-dim); font-weight:400;">(${escapeHtml(g.cidade)})</span></span>
+            <span class="bar-item-stats">${metric(g)} / ${g.total}</span>
+          </div>
+          <div class="stacked-track"><div class="${barCls}" style="width:${(metric(g)/maxC)*100}%"></div></div>
+        </div>`).join('') : '<div class="empty-state" style="padding:18px;">Nenhum alerta 🎉</div>';
+
+      // Donut + Power
+      const data = state.headFiltered;
+      let ok = 0, warn = 0, crit = 0, rxMin = Infinity, rxMax = -Infinity, rxSum = 0, rxN = 0, txMin = Infinity, txMax = -Infinity, txSum = 0, txN = 0, d0 = 0, d1 = 0, d3 = 0, d6 = 0;
+      for (const r of data) {
+        if (r.STATUS_RECEPTORES === 'CRITICO') crit++; else if (r.STATUS_RECEPTORES === 'ATENÇÃO') warn++; else ok++;
+        if (r.potencia !== null) {
+          if (r.tipo === 'RX') { if (r.potencia < rxMin) rxMin = r.potencia; if (r.potencia > rxMax) rxMax = r.potencia; rxSum += r.potencia; rxN++; }
+          else { if (r.potencia < txMin) txMin = r.potencia; if (r.potencia > txMax) txMax = r.potencia; txSum += r.potencia; txN++; }
+        }
+        if (r._absDelta < 1) d0++; else if (r._absDelta < 3) d1++; else if (r._absDelta < 6) d3++; else d6++;
+      }
+      const total = data.length || 1;
+      const radius = 44, circ = 2 * Math.PI * radius;
+      const segs = [{ val: ok, color: 'var(--ok)', label: 'OK' }, { val: warn, color: 'var(--warn)', label: 'Atenção' }, { val: crit, color: 'var(--crit)', label: 'Crítico' }];
+      let off = 0, circles = `<circle cx="60" cy="60" r="${radius}" fill="none" stroke="var(--bg-input)" stroke-width="14"></circle>`;
+      for (const s of segs) {
+        const len = (s.val / total) * circ;
+        if (len > 0) { circles += `<circle cx="60" cy="60" r="${radius}" fill="none" stroke="${s.color}" stroke-width="14" stroke-dasharray="${len} ${circ}" stroke-dashoffset="${-off}" transform="rotate(-90 60 60)"></circle>`; off += len; }
+      }
+      circles += `<text x="60" y="57" text-anchor="middle" fill="var(--text)" font-size="20" font-weight="800">${data.length ? Math.round((ok/total)*100) + '%' : '—'}</text><text x="60" y="72" text-anchor="middle" fill="var(--text-muted)" font-size="10" font-weight="600">OK</text>`;
+      $('donutSvg').innerHTML = circles;
+      $('donutLegend').innerHTML = segs.map(s => `<div class="donut-legend-row"><span class="legend-item"><span class="legend-dot" style="background:${s.color}"></span>${s.label}</span><span class="mono"><strong>${fmtNum(s.val)}</strong> (${((s.val/total)*100).toFixed(1)}%)</span></div>`).join('');
+      $('rxCount').textContent = fmtNum(rxN); $('rxMin').textContent = rxN ? rxMin.toFixed(1) : '—'; $('rxAvg').textContent = rxN ? (rxSum/rxN).toFixed(1) : '—'; $('rxMax').textContent = rxN ? rxMax.toFixed(1) : '—';
+      $('txCount').textContent = fmtNum(txN); $('txMin').textContent = txN ? txMin.toFixed(1) : '—'; $('txAvg').textContent = txN ? (txSum/txN).toFixed(1) : '—'; $('txMax').textContent = txN ? txMax.toFixed(1) : '—';
+      $('deltaDist').innerHTML = `
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted);"><span>Desvio |Potência − Média|</span><span class="mono" style="color:var(--crit);">${fmtNum(d3+d6)} com |Δ| ≥ 3 dB</span></div>
+        <div class="stacked-track"><div class="seg-ok" style="width:${(d0/total)*100}%"></div><div class="seg-info" style="width:${(d1/total)*100}%"></div><div class="seg-warn" style="width:${(d3/total)*100}%"></div><div class="seg-crit" style="width:${(d6/total)*100}%"></div></div>
+      `;
+    }
+
+    function renderHeadTable() {
+      const total = state.headFiltered.length;
+      state.headTotalPages = Math.max(1, Math.ceil(total / state.headPageSize));
+      if (state.headPage > state.headTotalPages) state.headPage = state.headTotalPages;
+      const start = (state.headPage - 1) * state.headPageSize;
+      const slice = state.headFiltered.slice(start, start + state.headPageSize);
+
+      $('tableRange').textContent = total ? `${fmtNum(start + 1)}–${fmtNum(start + slice.length)}` : '0–0';
+      $('tableFiltered').textContent = fmtNum(total);
+      $('tableTotalNote').textContent = total !== state.headRaw.length ? `(de ${fmtNum(state.headRaw.length)} totais)` : '';
+      $('pageInfo').textContent = `Página ${state.headPage} de ${state.headTotalPages}`;
+      $('btnFirst').disabled = state.headPage <= 1; $('btnPrev').disabled = state.headPage <= 1;
+      $('btnNext').disabled = state.headPage >= state.headTotalPages; $('btnLast').disabled = state.headPage >= state.headTotalPages;
+
+      if (!slice.length) {
+        $('headTbody').innerHTML = `<tr><td colspan="14" class="empty-state">Nenhum registro encontrado.</td></tr>`;
+        return;
+      }
+
+      $('headTbody').innerHTML = slice.map((r, idx) => {
+        const gIdx = start + idx;
+        const dStr = r._delta !== null ? ((r._delta > 0 ? '+' : '') + r._delta.toFixed(2)) : '—';
+        const dCls = r._absDelta >= 6 ? 'delta-bad' : (r._absDelta >= 3 ? 'delta-warn' : 'delta-ok');
+        const sgoBadge = r._sgoCount > 0
+          ? `<span class="badge b-sgo" title="${escapeHtml(r._sgoIds)}">🎫 ${r._sgoCount === 1 ? escapeHtml(r._sgoIds) : r._sgoCount + ' tickets'}</span>`
+          : '<span style="color:var(--text-dim);">—</span>';
+        return `
+          <tr onclick="openHeadendDrawer(state.headFiltered[${gIdx}])">
+            <td>${badgeReceptor(r.STATUS_RECEPTORES)}</td>
+            <td class="mono">${sgoBadge}</td>
+            <td>${escapeHtml(r.cluster)}</td>
+            <td>${escapeHtml(r.cidade)}</td>
+            <td class="mono">${escapeHtml(r.cmts)}</td>
+            <td class="mono" style="font-weight:700;">${escapeHtml(r.node)}</td>
+            <td class="mono">${escapeHtml(r.porta)}</td>
+            <td><span class="badge ${r.tipo === 'TX' ? 'b-tx' : 'b-rx'}">${escapeHtml(r.tipo)}</span></td>
+            <td class="num">${fmtDb(r.potencia)}</td>
+            <td class="num" style="color:var(--text-muted);">${fmtDb(r.media_potencia)}</td>
+            <td class="num ${dCls}">${dStr}</td>
+            <td>${badgeStatus(r.status)}</td>
+            <td>${badgeStatus(r.status_potencia)}</td>
+            <td>${r.OBS ? `<span class="badge b-obs" title="${escapeHtml(r.OBS)}">${escapeHtml(r.OBS)}</span>` : '<span style="color:var(--text-dim);">—</span>'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function goHeadPage(p) {
+      state.headPage = Math.max(1, Math.min(state.headTotalPages, p));
+      renderHeadTable();
+    }
+
+    // =========================================================================
+    // TAB 3: SGO COMPLETE TAB
+    // =========================================================================
+    function setSgoQuick(q) {
+      state.sgoQuick = q;
+      document.querySelectorAll('#sgoQuickChips .chip').forEach(c => c.classList.toggle('active', c.dataset.squick === q));
+      state.sgoPage = 1;
+      applySgoFilters();
+    }
+
+    function clearSgoFilters() {
+      $('sSearch').value = '';
+      $('sCidade').value = '';
+      $('sTopologia').value = '';
+      state.sgoSelectedGrupos.clear();
+      if ($('sGrupoSearch')) $('sGrupoSearch').value = '';
+      renderMultiSelectList('sgo');
+      updateMultiSelectButton('sgo');
+      $('sStatus').value = '';
+      $('sSla').value = '';
+      setSgoQuick('all');
+    }
+
+    function applySgoFilters() {
+      const q = $('sSearch').value.trim().toLowerCase();
+      const cidade = $('sCidade').value;
+      const topo = $('sTopologia').value;
+      const selGrupos = state.sgoSelectedGrupos;
+      const hasGrupo = selGrupos.size > 0;
+      const st = $('sStatus').value;
+      const sla = $('sSla').value;
+      const qf = state.sgoQuick;
+
+      state.sgoFiltered = state.sgoRaw.filter(s => {
+        if (cidade && s.cidade !== cidade) return false;
+        if (topo && s.topologia !== topo) return false;
+        if (hasGrupo && !selGrupos.has(s.grupo)) return false;
+        if (st && s.status_sgo !== st) return false;
+        if (sla && s.sla !== sla) return false;
+
+        if (qf === 'com_he'  && s._headCount === 0) return false;
+        if (qf === 'sem_he'  && s._headCount > 0) return false;
+        if (qf === 'he_crit' && s._heWorstStatus !== 'CRITICO') return false;
+        if (qf === 'he_warn' && s._heWorstStatus !== 'ATENÇÃO') return false;
+        if (qf === 'he_ok'   && s._heWorstStatus !== 'OK') return false;
+        if (qf === 'sla_perdido' && !String(s.sla).toUpperCase().includes('PERDIDO')) return false;
+
+        if (q && !s._search.includes(q)) return false;
+        return true;
+      });
+      renderSgoTable();
+    }
+
+    function renderSgoTable() {
+      const total = state.sgoFiltered.length;
+      const pageSize = 80;
+      state.sgoTotalPages = Math.max(1, Math.ceil(total / pageSize));
+      if (state.sgoPage > state.sgoTotalPages) state.sgoPage = state.sgoTotalPages;
+      const start = (state.sgoPage - 1) * pageSize;
+      const slice = state.sgoFiltered.slice(start, start + pageSize);
+
+      $('sgoTableSummary').innerHTML = `Exibindo <strong>${total ? fmtNum(start + 1) + '–' + fmtNum(start + slice.length) : '0–0'}</strong> de <strong>${fmtNum(total)}</strong> incidentes SGO`;
+      $('sgoPageInfo').textContent = `Página ${state.sgoPage} de ${state.sgoTotalPages}`;
+      $('sBtnFirst').disabled = state.sgoPage <= 1; $('sBtnPrev').disabled = state.sgoPage <= 1;
+      $('sBtnNext').disabled = state.sgoPage >= state.sgoTotalPages; $('sBtnLast').disabled = state.sgoPage >= state.sgoTotalPages;
+
+      if (!slice.length) {
+        $('sgoTbody').innerHTML = `<tr><td colspan="12" class="empty-state">Nenhum incidente SGO encontrado.</td></tr>`;
+        return;
+      }
+
+      $('sgoTbody').innerHTML = slice.map((s, idx) => {
+        const gIdx = start + idx;
+        const heCell = s._headCount > 0
+          ? `${badgeReceptor(s._heWorstStatus)} <span class="mono" style="color:var(--text-dim);">(${s._headCount})</span>`
+          : '<span style="color:var(--text-dim);">Sem match</span>';
+        return `
+          <tr onclick="openSgoDrawer(state.sgoFiltered[${gIdx}])">
+            <td class="mono" style="font-weight:700; color:#818cf8;">${escapeHtml(s.id)}</td>
+            <td>${heCell}</td>
+            <td><span class="badge b-muted">${escapeHtml(s.status_sgo)}</span></td>
+            <td>${badgeSla(s.sla, s.sla_label)}</td>
+            <td class="mono">${escapeHtml(s.tempo_aberto)}</td>
+            <td>${escapeHtml(s.cidade)}</td>
+            <td>${escapeHtml(s.topologia)}</td>
+            <td class="mono"><span class="truncate" title="${escapeHtml(s.node)}">${escapeHtml(s.node)}</span></td>
+            <td class="mono">${escapeHtml(s.toa)}</td>
+            <td class="mono">${escapeHtml(s.cr)} / ${escapeHtml(s.cr_1h)}</td>
+            <td><span class="truncate" title="${escapeHtml(s.grupo)}">${escapeHtml(s.grupo)}</span></td>
+            <td><span class="truncate" title="${escapeHtml(s.sumario)}">${escapeHtml(s.sumario)}</span></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function goSgoPage(p) {
+      state.sgoPage = Math.max(1, Math.min(state.sgoTotalPages, p));
+      renderSgoTable();
+    }
+
+    // =========================================================================
+    // DRAWERS (SIDE-BY-SIDE COMPARISON)
+    // =========================================================================
+    function renderPortsMiniTable(ports) {
+      if (!ports || !ports.length) return '<div style="font-size:12px; color:var(--text-muted);">Nenhuma porta Headend correlacionada.</div>';
+      const sorted = [...ports].sort((a, b) => statusRank(b.STATUS_RECEPTORES) - statusRank(a.STATUS_RECEPTORES));
+      return `
+        <div style="overflow-x:auto; border:1px solid var(--border); border-radius:var(--radius-sm);">
+          <table class="mini-table">
+            <thead>
+              <tr><th>Node HE</th><th>Tipo</th><th>CMTS / Porta</th><th>Potência</th><th>Média</th><th>Δ dB</th><th>Status</th><th>Receptor</th></tr>
+            </thead>
+            <tbody>
+              ${sorted.map(h => {
+                const dStr = h._delta !== null ? ((h._delta > 0 ? '+' : '') + h._delta.toFixed(2)) : '—';
+                const dCls = h._absDelta >= 6 ? 'delta-bad' : (h._absDelta >= 3 ? 'delta-warn' : 'delta-ok');
+                return `
+                  <tr>
+                    <td class="mono" style="font-weight:700;">${escapeHtml(h.node)}</td>
+                    <td><span class="badge ${h.tipo === 'TX' ? 'b-tx' : 'b-rx'}">${escapeHtml(h.tipo)}</span></td>
+                    <td class="mono">${escapeHtml(h.cmts)} <span style="color:var(--text-dim);">(${escapeHtml(h.porta)})</span></td>
+                    <td class="mono">${fmtDb(h.potencia)}</td>
+                    <td class="mono" style="color:var(--text-muted);">${fmtDb(h.media_potencia)}</td>
+                    <td class="mono ${dCls}">${dStr}</td>
+                    <td>${badgeStatus(h.status)}</td>
+                    <td>${badgeReceptor(h.STATUS_RECEPTORES)}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderSgoMiniList(tickets) {
+      if (!tickets || !tickets.length) return '<div style="font-size:12px; color:var(--obs); font-weight:600;">🚨 Nenhum chamado SGO aberto encontrado para este node!</div>';
+      return tickets.map(s => `
+        <div class="card" style="padding:12px; gap:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+            <strong class="mono" style="color:#818cf8; font-size:14px;">🎫 ${escapeHtml(s.id)}</strong>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <span class="badge b-muted">${escapeHtml(s.status_sgo)}</span>
+              ${badgeSla(s.sla, s.sla_label)}
+              <span class="badge b-muted">⏱ ${escapeHtml(s.tempo_aberto)}</span>
+            </div>
+          </div>
+          <div style="font-size:12px; color:var(--text-muted);">
+            <strong>Node SGO:</strong> <span class="mono">${escapeHtml(s.node)}</span> · <strong>TOA:</strong> <span class="mono">${escapeHtml(s.toa)} (${escapeHtml(s.status_toa)})</span> · <strong>CR:</strong> ${escapeHtml(s.cr)} (1h: ${escapeHtml(s.cr_1h)})
+          </div>
+          <div style="font-size:12px;"><strong>Grupo:</strong> ${escapeHtml(s.organizacao)} / ${escapeHtml(s.grupo)}</div>
+          <div style="font-size:11.5px; color:var(--text-muted); white-space:pre-wrap; background:var(--bg-input); padding:8px; border-radius:6px;">${escapeHtml(s.sumario || 'Sem sumário')}</div>
+        </div>
+      `).join('');
+    }
+
+    function openCorrSgoDrawer(filteredIdx) {
+      const s = state.corrFiltered[filteredIdx];
+      if (!s) return;
+      openSgoDrawer(s);
+    }
+
+    function openSgoDrawer(s) {
+      if (!s) return;
+      $('drawerTitle').textContent = s.id;
+      $('drawerBadges').innerHTML = `
+        <span class="badge b-sgo">${escapeHtml(s.status_sgo)}</span>
+        ${badgeSla(s.sla, s.sla_label)}
+        ${s._heWorstStatus ? badgeReceptor(s._heWorstStatus) : '<span class="badge b-muted">Sem Headend</span>'}
+      `;
+      $('drawerSub').textContent = `${s.cidade} · ${s.topologia} (${s.tecnologia}) · Aberto há ${s.tempo_aberto} (Início: ${s.inicio || '—'})`;
+
+      $('drawerContent').innerHTML = `
+        <div class="card" style="padding:12px;">
+          <div class="card-title">📡 Portas Ópticas Headend Correlacionadas (${s._headCount})</div>
+          ${renderPortsMiniTable(s._headPorts)}
+        </div>
+        <div class="card" style="padding:12px;">
+          <div class="card-title">🎫 Dados do Incidente SGO</div>
+          <div class="detail-grid">
+            <div class="detail-item full"><div class="detail-k">Node(s) SGO</div><div class="detail-v mono">${escapeHtml(s.node)}</div></div>
+            <div class="detail-item"><div class="detail-k">TOA / Status TOA</div><div class="detail-v mono">${escapeHtml(s.toa)} · ${escapeHtml(s.status_toa)}</div></div>
+            <div class="detail-item"><div class="detail-k">Reclamações (CR / 1h)</div><div class="detail-v mono">${escapeHtml(s.cr)} / ${escapeHtml(s.cr_1h)}</div></div>
+            <div class="detail-item"><div class="detail-k">Organização</div><div class="detail-v">${escapeHtml(s.organizacao)}</div></div>
+            <div class="detail-item"><div class="detail-k">Grupo</div><div class="detail-v">${escapeHtml(s.grupo)}</div></div>
+            <div class="detail-item"><div class="detail-k">Tipo / Causas</div><div class="detail-v">${escapeHtml(s.tipo)} ${s.causas ? '· ' + escapeHtml(s.causas) : ''}</div></div>
+            <div class="detail-item"><div class="detail-k">Escalonamento</div><div class="detail-v">Tkt: ${escapeHtml(s.escal_tkt)} · Task: ${escapeHtml(s.escal_task)}</div></div>
+            <div class="detail-item full"><div class="detail-k">Sumário</div><div class="detail-v" style="white-space:pre-wrap; font-weight:400; font-size:12px;">${escapeHtml(s.sumario || '—')}</div></div>
+          </div>
+        </div>
+      `;
+      $('drawerBackdrop').classList.add('open');
+    }
+
+    function openHeadendDrawer(h) {
+      if (!h) return;
+      $('drawerTitle').textContent = h.node || '—';
+      $('drawerBadges').innerHTML = `${badgeReceptor(h.STATUS_RECEPTORES)} <span class="badge ${h.tipo === 'TX' ? 'b-tx' : 'b-rx'}">${escapeHtml(h.tipo)}</span> ${badgeStatus(h.status)}`;
+      $('drawerSub').textContent = `${h.cmts} · Porta ${h.porta} · ${h.cidade} (${h.estado})`;
+
+      const dStr = h._delta !== null ? ((h._delta > 0 ? '+' : '') + h._delta.toFixed(2) + ' dB') : '—';
+      const dColor = h._absDelta >= 6 ? 'var(--crit)' : (h._absDelta >= 3 ? 'var(--warn)' : 'var(--ok)');
+
+      $('drawerContent').innerHTML = `
+        <div class="card" style="padding:12px;">
+          <div class="card-title">🎫 Incidentes SGO Correlacionados (${h._sgoCount})</div>
+          ${renderSgoMiniList(h._sgoTickets)}
+        </div>
+        <div class="card" style="padding:12px;">
+          <div class="card-title">📡 Telemetria Óptica Headend</div>
+          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center;">
+            <div class="detail-item"><div class="detail-k">Potência Atual</div><div class="detail-v mono" style="font-size:15px;">${fmtDb(h.potencia)} dBm</div></div>
+            <div class="detail-item"><div class="detail-k">Média Histórica</div><div class="detail-v mono" style="font-size:15px; color:var(--text-muted);">${fmtDb(h.media_potencia)} dBm</div></div>
+            <div class="detail-item"><div class="detail-k">Desvio (Δ)</div><div class="detail-v mono" style="font-size:15px; color:${dColor};">${dStr}</div></div>
+          </div>
+          <div class="detail-grid" style="margin-top:8px;">
+            <div class="detail-item"><div class="detail-k">ID Headend</div><div class="detail-v mono">${escapeHtml(h.id)}</div></div>
+            <div class="detail-item"><div class="detail-k">Data Coleta</div><div class="detail-v mono">${escapeHtml(h.data_coleta)}</div></div>
+            <div class="detail-item"><div class="detail-k">Cluster / Grupo</div><div class="detail-v">${escapeHtml(h.cluster)} · ${escapeHtml(h.grupo)}</div></div>
+            <div class="detail-item"><div class="detail-k">Status Potência</div><div class="detail-v">${badgeStatus(h.status_potencia)}</div></div>
+            <div class="detail-item full"><div class="detail-k">OBS</div><div class="detail-v">${escapeHtml(h.OBS || 'Nenhuma observação')}</div></div>
+          </div>
+        </div>
+      `;
+      $('drawerBackdrop').classList.add('open');
+    }
+
+    function openNodeGroupDrawer(filteredIdx) {
+      const g = state.corrFiltered[filteredIdx];
+      if (!g) return;
+      $('drawerTitle').textContent = `Node ${g.node}`;
+      $('drawerBadges').innerHTML = `${badgeReceptor(g.worstStatus)} <span class="badge b-sgo">${g.sgoCount} SGO</span> <span class="badge b-rx">${g.headCount} Portas HE</span>`;
+      $('drawerSub').textContent = `${g.cidade} · CMTS: ${g.cmts}`;
+
+      $('drawerContent').innerHTML = `
+        <div class="card" style="padding:12px;">
+          <div class="card-title">📡 Portas Ópticas Headend (${g.headCount})</div>
+          ${renderPortsMiniTable(g.headPorts)}
+        </div>
+        <div class="card" style="padding:12px;">
+          <div class="card-title">🎫 Chamados SGO Abertos (${g.sgoCount})</div>
+          ${renderSgoMiniList(g.sgoTickets)}
+        </div>
+      `;
+      $('drawerBackdrop').classList.add('open');
+    }
+
+    function closeDrawer() { $('drawerBackdrop').classList.remove('open'); }
+
+    // =========================================================================
+    // CSV EXPORT (CONTEXT-AWARE FOR ACTIVE TAB)
+    // =========================================================================
+    function downloadCsv(filename, headers, rows) {
+      const lines = [headers.join(';')];
+      for (const row of rows) {
+        lines.push(row.map(v => {
+          if (v === null || v === undefined) return '';
+          if (typeof v === 'number') return String(v).replace('.', ',');
+          return `"${String(v).replace(/"/g, '""')}"`;
+        }).join(';'));
+      }
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportCurrentCsv() {
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      if (state.activeTab === 'corr') {
+        if (state.corrSubView === 'sgo_x_head') {
+          downloadCsv(`correlacao_sgo_x_headend_${stamp}.csv`,
+            ['id_sgo','status_sgo','sla','tempo_aberto','cidade','node_sgo','match_tipo','pior_status_headend','qtd_portas_he','qtd_offline_he','menor_potencia_rx_dbm','maior_desvio_db','cmts','nodes_headend','toa','status_toa','grupo','sumario'],
+            state.corrFiltered.map(s => [s.id, s.status_sgo, s.sla_label || s.sla, s.tempo_aberto, s.cidade, s.node, s._matchType, s._heWorstStatus, s._headCount, s._heOfflineCount, s._heMinRxPot, s._heWorstDelta, s._heCmts, s._heNodes, s.toa, s.status_toa, s.grupo, s.sumario])
+          );
+        } else if (state.corrSubView === 'head_sem_sgo') {
+          downloadCsv(`headend_critico_sem_sgo_${stamp}.csv`,
+            ['id','data_coleta','cluster','cidade','cmts','node','porta','tipo','potencia','media_potencia','desvio_db','status','status_potencia','STATUS_RECEPTORES','OBS'],
+            state.corrFiltered.map(h => [h.id, h.data_coleta, h.cluster, h.cidade, h.cmts, h.node, h.porta, h.tipo, h.potencia, h.media_potencia, h._delta, h.status, h.status_potencia, h.STATUS_RECEPTORES, h.OBS])
+          );
+        } else {
+          downloadCsv(`correlacao_por_node_${stamp}.csv`,
+            ['node_base','cidade','cmts','pior_status_he','qtd_sgo','ids_sgo','status_sgo','qtd_portas_he','criticas','atencao','ok','menor_rx_dbm','maior_desvio_db','match_tipo'],
+            state.corrFiltered.map(g => [g.node, g.cidade, g.cmts, g.worstStatus, g.sgoCount, g.sgoIds, g.sgoStatuses, g.headCount, g.critCount, g.warnCount, g.okCount, g.minRxPot, g.worstDelta, g.matchType])
+          );
+        }
+      } else if (state.activeTab === 'headend') {
+        downloadCsv(`headend_tx_rx_com_sgo_${stamp}.csv`,
+          ['id','data_coleta','cluster','cidade','cmts','node','porta','tipo','potencia','media_potencia','desvio_db','status','status_potencia','STATUS_RECEPTORES','OBS','qtd_tickets_sgo','ids_sgo'],
+          state.headFiltered.map(h => [h.id, h.data_coleta, h.cluster, h.cidade, h.cmts, h.node, h.porta, h.tipo, h.potencia, h.media_potencia, h._delta, h.status, h.status_potencia, h.STATUS_RECEPTORES, h.OBS, h._sgoCount, h._sgoIds])
+        );
+      } else {
+        downloadCsv(`incidentes_sgo_com_headend_${stamp}.csv`,
+          ['id','status_sgo','sla','tempo_aberto','cidade','topologia','tecnologia','node','qtd_portas_he','pior_status_he','cmts_he','toa','cr','cr_1h','grupo','sumario'],
+          state.sgoFiltered.map(s => [s.id, s.status_sgo, s.sla_label || s.sla, s.tempo_aberto, s.cidade, s.topologia, s.tecnologia, s.node, s._headCount, s._heWorstStatus || 'SEM_MATCH', s._heCmts || '', s.toa, s.cr, s.cr_1h, s.grupo, s.sumario])
+        );
+      }
+    }
+
+    // =========================================================================
+    // TIMER & EVENT BINDINGS
+    // =========================================================================
+    function resetCountdown() { state.countdown = state.autoRefreshSec; updateCountdownDisplay(); }
+    function updateCountdownDisplay() {
+      if (state.autoRefreshSec <= 0) { $('countdown').textContent = 'OFF'; return; }
+      $('countdown').textContent = `${String(Math.floor(state.countdown/60)).padStart(2,'0')}:${String(state.countdown%60).padStart(2,'0')}`;
+    }
+    function startTimer() {
+      if (state.timerId) clearInterval(state.timerId);
+      state.timerId = setInterval(() => {
+        if (state.autoRefreshSec <= 0) return;
+        state.countdown--;
+        if (state.countdown <= 0) fetchAllData(); else updateCountdownDisplay();
+      }, 1000);
+    }
+
+    let db1, db2, db3;
+    $('cSearch').addEventListener('input', () => { clearTimeout(db1); db1 = setTimeout(() => { state.corrPage = 1; applyCorrFilters(); }, 150); });
+    ['cCidade','cCmts','cStatusSgo','cHeStatus'].forEach(id => $(id).addEventListener('change', () => { state.corrPage = 1; applyCorrFilters(); }));
+
+    $('fSearch').addEventListener('input', () => { clearTimeout(db2); db2 = setTimeout(() => { state.headPage = 1; applyHeadFilters(); }, 150); });
+    ['fCluster','fCidade','fCmts','fTipo','fReceptor','fStPot'].forEach(id => $(id).addEventListener('change', () => { state.headPage = 1; applyHeadFilters(); }));
+
+    $('sSearch').addEventListener('input', () => { clearTimeout(db3); db3 = setTimeout(() => { state.sgoPage = 1; applySgoFilters(); }, 150); });
+    ['sCidade','sTopologia','sStatus','sSla'].forEach(id => $(id).addEventListener('change', () => { state.sgoPage = 1; applySgoFilters(); }));
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.ms-wrap')) {
+        document.querySelectorAll('.ms-wrap.open').forEach(w => w.classList.remove('open'));
+      }
+    });
+
+    if (!IS_LOCAL_SERVER) {
+      const localOpt = $('dataSourceSelect').querySelector('option[value="local"]');
+      if (localOpt) localOpt.remove();
+    }
+    $('dataSourceSelect').addEventListener('change', (e) => {
+      state.dataSource = e.target.value;
+      fetchAllData();
+    });
+
+    $('pageSizeSelect').addEventListener('change', (e) => { state.headPageSize = parseInt(e.target.value, 10) || 100; state.headPage = 1; renderHeadTable(); });
+    $('autoRefreshSelect').addEventListener('change', (e) => { state.autoRefreshSec = parseInt(e.target.value, 10) || 0; resetCountdown(); });
+    $('matchModeSelect').addEventListener('change', (e) => {
+      state.matchMode = e.target.value;
+      $('matchHint').innerHTML = state.matchMode === 'smart'
+        ? 'Correlaciona <code>SGO.node</code> (ex: <code>CG6A</code>) com <code>Headend.node</code> (ex: <code>CG6A-1</code>, <code>CG6A-2</code>, <code>CG6A1-TX</code>)'
+        : 'Modo estrito: correlaciona apenas quando <code>SGO.node === Headend.node</code> exatamente';
+      computeCorrelation();
+    });
+
+    $('btnRefresh').addEventListener('click', fetchAllData);
+    $('btnExport').addEventListener('click', exportCurrentCsv);
+    $('btnTheme').addEventListener('click', () => {
+      const root = document.documentElement;
+      const isDark = root.getAttribute('data-theme') === 'dark';
+      root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+      $('btnTheme').textContent = isDark ? '🌙 Tema' : '☀️ Tema';
+    });
+
+    document.querySelectorAll('thead th[data-hsort]').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.hsort;
+        if (state.headSortKey === key) state.headSortDir = state.headSortDir === 'asc' ? 'desc' : 'asc';
+        else { state.headSortKey = key; state.headSortDir = (key === 'potencia' || key === '_delta') ? 'asc' : 'desc'; }
+        sortHeadFiltered();
+        renderHeadTable();
+      });
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeDrawer();
+        document.querySelectorAll('.ms-wrap.open').forEach(w => w.classList.remove('open'));
+      }
+    });
+
+    startTimer();
+    fetchAllData();
+  </script>
+</body>
+</html>

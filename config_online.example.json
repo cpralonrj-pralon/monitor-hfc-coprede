@@ -1,0 +1,26 @@
+{
+  "Endpoints": {
+    "HeadendUrl": "http://10.29.5.216/portal/cache/relatorio/headend_tx_rx.json",
+    "SgoUrl": "http://10.29.5.216/portal_homolog/controllers/api/realtime_dashboard_data_share.php?token=SEU_TOKEN",
+    "TimeoutSeconds": 45
+  },
+  "Supabase": {
+    "Url": "https://xtobkeseyhslxbcphdmf.supabase.co",
+    "PublishableKey": "sb_publishable_qE6faXqcgEMYXQPuTWUBDA_bpKpZ49u",
+    "SecretKey": "COLOQUE_SUA_SECRET_KEY_AQUI",
+    "HeadendTable": "headend_tx_rx",
+    "SgoTable": "sgo_incidentes",
+    "StatusTable": "sync_status"
+  },
+  "SyncRules": {
+    "MaxAllowedDeletePercentage": 50,
+    "MinRecordsHeadendToDelete": 100,
+    "MinRecordsSgoToDelete": 10,
+    "UpsertBatchSizeHeadend": 500,
+    "UpsertBatchSizeSgo": 200
+  },
+  "Logging": {
+    "LogDirectory": "./logs",
+    "LogToConsole": true
+  }
+}

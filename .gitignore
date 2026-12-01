@@ -1,0 +1,12 @@
+# Credenciais e chaves secretas (NUNCA versionar)
+config.json
+config_online.json
+
+# Logs locais
+logs/
+*.log
+
+# Temporários / locais
+Supabase
+.DS_Store
+Thumbs.db
