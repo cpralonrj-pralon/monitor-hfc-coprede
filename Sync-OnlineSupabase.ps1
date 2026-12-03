@@ -223,6 +223,48 @@ function Invoke-DeleteKeys {
     return $removed
 }
 
+function Get-FingerprintFilePath {
+    param([object]$Config)
+    $logDir = $Config.Logging.LogDirectory
+    if (-not [System.IO.Path]::IsPathRooted($logDir)) {
+        $logDir = Join-Path -Path $scriptDir -ChildPath $logDir
+    }
+    if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
+    return (Join-Path -Path $logDir -ChildPath "sync_fingerprint.json")
+}
+
+function Get-FingerprintState {
+    param([object]$Config)
+    $fpPath = Get-FingerprintFilePath -Config $Config
+    if (Test-Path $fpPath) {
+        try {
+            return (Get-Content -Path $fpPath -Raw -Encoding UTF8 | ConvertFrom-Json)
+        } catch {}
+    }
+    return [PSCustomObject]@{ sgo_hash = ""; sgo_last_change_at = (Get-Date).ToString("o") }
+}
+
+function Save-FingerprintState {
+    param([object]$Config, [hashtable]$State)
+    try {
+        $fpPath = Get-FingerprintFilePath -Config $Config
+        $json = $State | ConvertTo-Json -Depth 3
+        [System.IO.File]::WriteAllText($fpPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+    } catch {}
+}
+
+function Get-Sha256Hex {
+    param([string]$Text)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
+        $hash  = $sha.ComputeHash($bytes)
+        return ([System.BitConverter]::ToString($hash) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+}
+
 function Update-SyncStatus {
     param(
         [object]$Config,
@@ -338,9 +380,22 @@ function Sync-HeadendSource {
         }
 
         $sw.Stop()
-        $msg = "Sincronizado com sucesso em $([Math]::Round($sw.Elapsed.TotalSeconds,1))s ($upserted upsert, $removed removidos)"
-        Write-SyncLog -Message "[HEADEND] $msg" -Level "SUCCESS" -Config $Config
-        Update-SyncStatus -Config $Config -Fonte "headend_tx_rx" -UltimaColeta $latestColeta -TotalRegistros $records.Count -Status "OK" -Mensagem $msg
+        $headAgeMin = 0
+        try {
+            if ($latestColeta) {
+                $dtCol = [datetime]::Parse($latestColeta)
+                $headAgeMin = [Math]::Max(0, [Math]::Round(((Get-Date) - $dtCol).TotalMinutes, 1))
+            }
+        } catch {}
+
+        $headStatus = if ($headAgeMin -ge 15) { "ALERTA_CACHE" } else { "OK" }
+        $msg = "idade_coleta=${headAgeMin}min | Sincronizado em $([Math]::Round($sw.Elapsed.TotalSeconds,1))s ($upserted upsert, $removed removidos)"
+        if ($headStatus -eq "ALERTA_CACHE") {
+            Write-SyncLog -Message "[HEADEND] ALERTA: data_coleta congelada há ${headAgeMin} min ($latestColeta)!" -Level "WARN" -Config $Config
+        } else {
+            Write-SyncLog -Message "[HEADEND] $msg" -Level "SUCCESS" -Config $Config
+        }
+        Update-SyncStatus -Config $Config -Fonte "headend_tx_rx" -UltimaColeta $latestColeta -TotalRegistros $records.Count -Status $headStatus -Mensagem $msg
         return [PSCustomObject]@{ Ok = $true; Received = $records.Count; Upserted = $upserted; Removed = $removed; Error = $null }
     }
     catch {
@@ -370,6 +425,7 @@ function Sync-SgoSource {
 
     $rows = if ($raw.tabela) { @($raw.tabela) } elseif ($raw -is [System.Collections.IEnumerable]) { @($raw) } else { @() }
     $sharedAt = if ($raw.shared_at) { [string]$raw.shared_at } else { (Get-Date).ToString("o") }
+    $cacheAgeSec = if ($null -ne $raw.cache_age_seconds) { [int]$raw.cache_age_seconds } else { -1 }
 
     if ($rows.Count -eq 0) {
         $msg = "SGO retornou lista vazia/inválida."
@@ -449,9 +505,39 @@ function Sync-SgoSource {
         }
 
         $sw.Stop()
-        $msg = "Sincronizado com sucesso em $([Math]::Round($sw.Elapsed.TotalSeconds,1))s ($upserted upsert, $removed removidos)"
-        Write-SyncLog -Message "[SGO] $msg" -Level "SUCCESS" -Config $Config
-        Update-SyncStatus -Config $Config -Fonte "sgo_incidentes" -UltimaColeta $sharedAt -TotalRegistros $records.Count -Status "OK" -Mensagem $msg
+        # Detectar congelamento real da lista de IDs do SGO (mesmo se cache_age_seconds resetar)
+        $sortedIds = ($sourceKeys | Sort-Object) -join ","
+        $currHash = Get-Sha256Hex -Text $sortedIds
+        $fp = Get-FingerprintState -Config $Config
+        $nowDt = Get-Date
+        $lastChangeIso = $nowDt.ToString("o")
+        $noChangeMin = 0
+
+        if ($fp.sgo_hash -eq $currHash -and -not [string]::IsNullOrWhiteSpace($fp.sgo_last_change_at)) {
+            $lastChangeIso = [string]$fp.sgo_last_change_at
+            try {
+                $dtLc = [datetime]::Parse($lastChangeIso)
+                $noChangeMin = [Math]::Max(0, [Math]::Round(($nowDt - $dtLc).TotalMinutes, 1))
+            } catch {}
+        } else {
+            Save-FingerprintState -Config $Config -State @{
+                sgo_hash           = $currHash
+                sgo_last_change_at = $lastChangeIso
+            }
+        }
+
+        $isCacheStale = ($cacheAgeSec -ge 900) -or ($noChangeMin -ge 45)
+        $sgoStatus = if ($isCacheStale) { "ALERTA_CACHE" } else { "OK" }
+        $cacheLabel = if ($cacheAgeSec -ge 0) { "${cacheAgeSec}s" } else { "nd" }
+        $msg = "cache_age=${cacheLabel} | sem_mudanca_ids=${noChangeMin}min | Sincronizado em $([Math]::Round($sw.Elapsed.TotalSeconds,1))s ($upserted upsert, $removed removidos)"
+
+        if ($isCacheStale) {
+            Write-SyncLog -Message "[SGO] ALERTA DE FONTE CONGELADA: $msg" -Level "WARN" -Config $Config
+        } else {
+            Write-SyncLog -Message "[SGO] $msg" -Level "SUCCESS" -Config $Config
+        }
+
+        Update-SyncStatus -Config $Config -Fonte "sgo_incidentes" -UltimaColeta $sharedAt -TotalRegistros $records.Count -Status $sgoStatus -Mensagem $msg
         return [PSCustomObject]@{ Ok = $true; Received = $records.Count; Upserted = $upserted; Removed = $removed; Error = $null }
     }
     catch {

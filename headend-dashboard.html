@@ -133,6 +133,7 @@
     }
 
     .live-pill.loading { background: var(--accent-soft); color: var(--accent); border-color: rgba(56, 189, 248, 0.3); }
+    .live-pill.warn    { background: var(--warn-soft);   color: var(--warn);   border-color: rgba(245, 158, 11, 0.4); }
     .live-pill.error   { background: var(--crit-soft);   color: var(--crit);   border-color: rgba(239, 68, 68, 0.35); }
 
     .pulse-dot {
@@ -277,6 +278,26 @@
     }
 
     .banner-error.visible { display: flex; }
+
+    .banner-warn {
+      display: none;
+      background: var(--warn-soft);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      color: var(--text);
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .banner-warn.critical {
+      background: var(--crit-soft);
+      border-color: rgba(239, 68, 68, 0.55);
+    }
+
+    .banner-warn.visible { display: flex; }
 
     /* KPI Strip */
     .kpi-grid {
@@ -857,6 +878,7 @@
       </button>
     </div>
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding: 6px 0;">
+      <span id="cacheAgeBadge" class="badge b-ok" style="display:none;" title="Idade do cache SGO e frescor das fontes"></span>
       <span id="segPubBadge" class="badge b-muted" style="display:none;" title="Registros com #PROBLEMA DE SEGURANÇA PUBLICA# no sumário são ocultados automaticamente"></span>
       <div style="font-size:11px; color:var(--text-muted);" id="matchHint">
         Correlaciona <code>SGO.node</code> (ex: <code>CG6A</code>) com <code>Headend.node</code> (ex: <code>CG6A-1</code>, <code>CG6A-2</code>, <code>CG6A1-TX</code>)
@@ -872,6 +894,15 @@
         <div id="errorMessage" style="font-size:12px; color: var(--text-muted); margin-top: 3px;"></div>
       </div>
       <button class="btn btn-primary" onclick="fetchAllData()">Tentar novamente</button>
+    </div>
+
+    <!-- Stale Cache / Frozen Source Banner -->
+    <div id="staleBanner" class="banner-warn">
+      <div>
+        <strong id="staleTitle">⚠️ Alerta de Fonte Desatualizada / Cache Congelado</strong>
+        <div id="staleMessage" style="font-size:12px; color: var(--text-muted); margin-top: 3px;"></div>
+      </div>
+      <button class="btn" onclick="fetchAllData()">↻ Verificar novamente</button>
     </div>
 
     <!-- =================================================================== -->
@@ -1842,22 +1873,25 @@
         sgoRes  = results[1];
       }
 
+      let latestHeadColeta = '';
       if (headRes.status === 'fulfilled' && Array.isArray(headRes.value)) {
         state.headRaw = enrichHeadend(headRes.value);
-        let latest = (syncMeta.headend_tx_rx && syncMeta.headend_tx_rx.ultima_coleta) || '';
-        if (!latest) {
+        latestHeadColeta = (syncMeta.headend_tx_rx && syncMeta.headend_tx_rx.ultima_coleta) || '';
+        if (!latestHeadColeta) {
           for (let i = 0; i < Math.min(state.headRaw.length, 30); i++) {
-            if (state.headRaw[i].data_coleta > latest) latest = state.headRaw[i].data_coleta;
+            if (state.headRaw[i].data_coleta > latestHeadColeta) latestHeadColeta = state.headRaw[i].data_coleta;
           }
         }
-        const dt = latest ? new Date(latest) : null;
+        const dt = latestHeadColeta ? new Date(latestHeadColeta) : null;
         $('headendMeta').textContent = `Headend: ${fmtNum(state.headRaw.length)} portas (${dt && !isNaN(dt) ? dt.toLocaleString('pt-BR') : '—'})`;
       } else {
         errors.push('Headend: ' + (headRes.reason?.message || 'falha'));
       }
 
+      let rawSgoPayload = null;
       if (sgoRes.status === 'fulfilled') {
         const val = sgoRes.value;
+        rawSgoPayload = val;
         const rows = Array.isArray(val) ? val : (Array.isArray(val.tabela) ? val.tabela : []);
         const validRows = [];
         const excludedRows = [];
@@ -1891,12 +1925,16 @@
         ? `· ☁️ Supabase (${elapsed} ms · sync ${syncDt})`
         : `· 🏢 Local (${elapsed} ms · ${syncDt})`;
 
+      const freshness = evaluateSourceFreshness(syncMeta, rawSgoPayload, latestHeadColeta, isSupa);
+
       if (errors.length > 0) {
         $('errorMessage').textContent = errors.join(' | ') + (isSupa
           ? '. Verifique se as tabelas foram criadas no Supabase (supabase_online_schema.sql) e se Sync-OnlineSupabase.ps1 foi executado.'
           : '. Certifique-se de abrir pelo servidor local (Abrir-Dashboard-Headend.bat).');
         $('errorBanner').classList.add('visible');
         setLiveStatus('error', 'Erro / Pendente');
+      } else if (freshness.hasAlert) {
+        setLiveStatus(freshness.isCritical ? 'error' : 'warn', freshness.pillLabel);
       } else {
         setLiveStatus('', isSupa ? 'ONLINE · Supabase' : 'AO VIVO · Local');
       }
@@ -1906,6 +1944,103 @@
       $('loadingBar').classList.remove('active');
       $('btnRefresh').disabled = false;
       resetCountdown();
+    }
+
+    function formatAgeMinutes(mins) {
+      if (mins < 60) return `${Math.round(mins)} min`;
+      const h = Math.floor(mins / 60);
+      const m = Math.round(mins % 60);
+      return `${h}h ${m}min`;
+    }
+
+    function evaluateSourceFreshness(syncMeta, rawSgoPayload, latestHeadColeta, isSupa) {
+      const now = Date.now();
+      const warnings = [];
+      let isCritical = false;
+
+      // 1. SGO cache_age_seconds + sem_mudanca_ids
+      let sgoCacheAgeSec = null;
+      let sgoNoChangeMin = null;
+      const sgoSync = syncMeta && syncMeta.sgo_incidentes ? syncMeta.sgo_incidentes : null;
+      const headSync = syncMeta && syncMeta.headend_tx_rx ? syncMeta.headend_tx_rx : null;
+
+      if (sgoSync && sgoSync.mensagem) {
+        const mCache = String(sgoSync.mensagem).match(/cache_age=(\d+)s/i);
+        if (mCache) sgoCacheAgeSec = parseInt(mCache[1], 10);
+        const mNoChg = String(sgoSync.mensagem).match(/sem_mudanca_ids=([\d.,]+)min/i);
+        if (mNoChg) sgoNoChangeMin = parseFloat(mNoChg[1].replace(',', '.'));
+      }
+      if (sgoCacheAgeSec === null && rawSgoPayload && typeof rawSgoPayload.cache_age_seconds === 'number') {
+        sgoCacheAgeSec = rawSgoPayload.cache_age_seconds;
+      }
+
+      if (sgoCacheAgeSec !== null && sgoCacheAgeSec >= 900) {
+        const mins = sgoCacheAgeSec / 60;
+        warnings.push(`Cache da API SGO (portal_homolog) desatualizado há ${formatAgeMinutes(mins)} (${sgoCacheAgeSec}s)`);
+        if (mins >= 60) isCritical = true;
+      }
+      if (sgoNoChangeMin !== null && sgoNoChangeMin >= 45) {
+        warnings.push(`Lista de incidentes SGO sem nenhuma entrada/saída de IDs há ${formatAgeMinutes(sgoNoChangeMin)} (possível congelamento na origem)`);
+        if (sgoNoChangeMin >= 60) isCritical = true;
+      }
+      if (sgoSync && sgoSync.status === 'ALERTA_CACHE' && warnings.length === 0) {
+        warnings.push(`Fonte SGO sinalizada como congelada: ${sgoSync.mensagem || ''}`);
+      }
+
+      // 2. Headend data_coleta freshness
+      let headAgeMin = null;
+      if (latestHeadColeta) {
+        const dtH = new Date(latestHeadColeta);
+        if (!isNaN(dtH.getTime())) {
+          headAgeMin = Math.max(0, (now - dtH.getTime()) / 60000);
+          if (headAgeMin >= 15) {
+            warnings.push(`Coleta Headend TX/RX atrasada há ${formatAgeMinutes(headAgeMin)} (última coleta: ${dtH.toLocaleString('pt-BR')})`);
+            if (headAgeMin >= 60) isCritical = true;
+          }
+        }
+      }
+
+      // 3. Supabase sync runner heartbeat (detecta se a máquina interna parou de enviar dados)
+      if (isSupa && sgoSync && sgoSync.ultima_sincronizacao) {
+        const dtSync = new Date(sgoSync.ultima_sincronizacao);
+        if (!isNaN(dtSync.getTime())) {
+          const syncAgeMin = Math.max(0, (now - dtSync.getTime()) / 60000);
+          if (syncAgeMin >= 15) {
+            warnings.push(`Rotina local sem sincronizar o Supabase há ${formatAgeMinutes(syncAgeMin)} (último envio: ${dtSync.toLocaleString('pt-BR')})`);
+            if (syncAgeMin >= 30) isCritical = true;
+          }
+        }
+      }
+
+      // Update compact cache age badge
+      const cacheBadge = $('cacheAgeBadge');
+      if (sgoCacheAgeSec !== null || sgoNoChangeMin !== null) {
+        cacheBadge.style.display = 'inline-flex';
+        const cacheStr = sgoCacheAgeSec !== null
+          ? (sgoCacheAgeSec < 120 ? `${sgoCacheAgeSec}s` : formatAgeMinutes(sgoCacheAgeSec / 60))
+          : '—';
+        const staleSgo = (sgoCacheAgeSec !== null && sgoCacheAgeSec >= 900) || (sgoNoChangeMin !== null && sgoNoChangeMin >= 45);
+        cacheBadge.className = 'badge ' + (staleSgo ? (isCritical ? 'b-crit' : 'b-warn') : 'b-ok');
+        cacheBadge.textContent = staleSgo
+          ? `⚠️ Cache SGO congelado (${sgoNoChangeMin >= 45 ? formatAgeMinutes(sgoNoChangeMin) : cacheStr})`
+          : `🟢 Cache SGO: ${cacheStr}`;
+      } else {
+        cacheBadge.style.display = 'none';
+      }
+
+      // Update stale banner
+      const banner = $('staleBanner');
+      if (warnings.length > 0) {
+        banner.className = 'banner-warn visible' + (isCritical ? ' critical' : '');
+        $('staleTitle').textContent = isCritical
+          ? '🚨 ALERTA CRÍTICO: Fonte de Dados Congelada / Desatualizada'
+          : '⚠️ Atenção: Possível Atraso ou Congelamento na Fonte de Dados';
+        $('staleMessage').textContent = warnings.join(' · ');
+        return { hasAlert: true, isCritical, pillLabel: isCritical ? 'FONTE CONGELADA' : 'CACHE ATRASADO' };
+      } else {
+        banner.className = 'banner-warn';
+        return { hasAlert: false, isCritical: false, pillLabel: '' };
+      }
     }
 
     // =========================================================================
